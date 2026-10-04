@@ -202,7 +202,7 @@ function CorpusExplorer() {
     bookId?: string
   } | null>(null)
   const [books, setBooks] = useState<Book[]>([])
-  const [selectedBook, setSelectedBook] = useState<string>('a_rebours_huysmans')
+  const [selectedBook, setSelectedBook] = useState<string>('')
   const [multiBook, setMultiBook] = useState<boolean>(false)
   const [mode, setMode] = useState<'local' | 'global'>('local')
   const [processingStartTime, setProcessingStartTime] = useState<number | null>(null)
@@ -374,6 +374,10 @@ function CorpusExplorer() {
       const booksData = await reconciliationService.getBooks()
       if (booksData.books) {
         setBooks(booksData.books)
+        // Le document interroge est toujours un document reellement charge :
+        // sans selection valide, on prend le premier de la liste.
+        setSelectedBook((current) =>
+          booksData.books.some((b: Book) => b.id === current) ? current : (booksData.books[0]?.id ?? ''))
         console.log(`📚 Loaded ${booksData.books.length} books`)
       }
     } catch (error) {

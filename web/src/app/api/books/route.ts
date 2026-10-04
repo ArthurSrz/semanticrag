@@ -35,24 +35,7 @@ export async function GET() {
     })
 
   } catch (error) {
-    console.error('Error fetching books from reconciliation API:', error)
-
-    // Return fallback books
-    const fallbackBooks = [
-      { id: 'a_rebours_huysmans', name: 'A Rebours Huysmans', title: 'À rebours', has_data: true },
-      { id: 'chien_blanc_gary', name: 'Chien Blanc Gary', title: 'Chien blanc', has_data: true },
-      { id: 'peau_bison_frison', name: 'Peau Bison Frison', title: 'Peau de bison', has_data: true },
-      { id: 'policeman_decoin', name: 'Policeman Decoin', title: 'Policeman', has_data: true },
-      { id: 'racines_ciel_gary', name: 'Racines Ciel Gary', title: 'Les Racines du ciel', has_data: true },
-      { id: 'tilleul_soir_anglade', name: 'Tilleul Soir Anglade', title: 'Le Tilleul du soir', has_data: true },
-      { id: 'vallee_sans_hommes_frison', name: 'Vallee Sans Hommes Frison', title: 'La Vallée sans hommes', has_data: true },
-      { id: 'villa_triste_modiano', name: 'Villa Triste Modiano', title: 'Villa triste', has_data: true },
-    ]
-
-    return NextResponse.json({
-      books: fallbackBooks,
-      count: fallbackBooks.length,
-      success: false
-    })
+    // Pas de liste factice : une API injoignable est une erreur a montrer.
+    return NextResponse.json({ error: `API injoignable : ${String(error)}`, books: [] }, { status: 502 })
   }
 }

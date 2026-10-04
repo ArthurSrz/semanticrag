@@ -1,0 +1,52 @@
+import { listVersions, readOntology } from '@/lib/ontology/storage'
+import { Ontology } from '@/lib/ontology/schema'
+import OntologyEditorClient from './OntologyEditorClient'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * Page de l'editeur d'ontologie.
+ *
+ * La derniere version disponible est chargee cote serveur pour que l'equipe
+ * arrive directement sur son schema, sans ecran de selection.
+ */
+export default async function OntologiePage() {
+  const versions = await listVersions()
+  const latest = versions[versions.length - 1]
+
+  const initial = latest ? ((await readOntology(latest.version)) as Ontology | null) : null
+
+  if (!initial) {
+    return (
+      <main className="min-h-screen bg-slate-50 p-8 text-slate-900">
+        <h1 className="mb-4 text-2xl font-semibold">Editeur d&apos;ontologie</h1>
+        <p className="text-slate-600">
+          Aucune ontologie trouvee. Placez un fichier <code>v1.1.json</code> dans
+          le repertoire designe par <code>ONTOLOGY_DIR</code> (par defaut{' '}
+          <code>enssib/ontology/</code>).
+        </p>
+      </main>
+    )
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="mx-auto max-w-[1400px] p-6">
+      <header className="mb-5">
+        <a href="/" className="text-sm text-slate-500 hover:text-slate-900">&larr; Retour au graphe</a>
+        <h1 className="mt-1 text-2xl font-semibold text-slate-900">Ontologie SemanticRag</h1>
+        {initial.source && (
+          <p className="mt-1 text-sm text-slate-500">{initial.source}</p>
+        )}
+        <p className="mt-2 max-w-3xl text-sm text-slate-600">
+          Chaque classe est un type d&apos;entite que l&apos;extraction a le droit de
+          produire, chaque fleche un predicat autorise. Modifier ce schema change
+          ce que le graphe contiendra : stabilisez une version pour la figer, puis
+          derivez-en une autre pour essayer une representation differente.
+        </p>
+      </header>
+        <OntologyEditorClient initial={initial} versions={versions} />
+      </div>
+    </main>
+  )
+}

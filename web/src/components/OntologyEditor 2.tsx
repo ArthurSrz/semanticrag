@@ -1,0 +1,1265 @@
+'use client'
+
+/**
+ * Editeur graphique d'ontologie.
+ *
+ * Demande de l'equipe Enssib (seance du 21/09) : pouvoir tester plusieurs
+ * representations et voir ce que chacune change a l'analyse, sans ecrire de
+ * RDF ni toucher au code. On manipule donc des classes et des predicats
+ * directement sur un canvas, et on stabilise des versions successives.
+ *
+ * Le canvas reprend le force-layout d3 deja present dans le projet
+ * (GraphVisualizationD3), mais sur le schema et non sur les instances : un
+ * noeud est une CLASSE, une arete un TYPE de relation.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as d3 from 'd3'
+import ExtractionPreview from './ExtractionPreview'
+import OntologyMini from './OntologyMini'
+import {
+  Ontology,
+  OntologyClass,
+  OntologyProperty,
+  OntologyRelation,
+  PropertyType,
+  THESAURUS_CLASS,
+  classColors,
+  deriveDraft,
+  diffOntologies,
+  isDiffEmpty,
+  validateOntology,
+  type ResearchQuestion,
+} from '@/lib/ontology/schema'
+
+interface SimClass extends OntologyClass {
+  vx?: number; vy?: number; fx?: number | null; fy?: number | null
+}
+interface SimLink {
+  source: string | SimClass
+  target: string | SimClass
+  relation: OntologyRelation
+  /** Index parmi les aretes partageant le meme couple, pour les ecarter. */
+  rank: number
+}
+
+interface QuestionScore {
+  id: string
+  reponse?: string
+  erreur?: string
+  insuffisant?: boolean
+  reference_disponible?: boolean
+  lexical?: number | null
+  semantique?: number | null
+  verbatims_attendus?: number
+  verbatims_dans_passage?: number
+  verbatims_dans_reponse?: number
+}
+interface QuestionsBlock {
+  dataset_revision: string
+  index: string
+  modele: string
+  duree_s: number
+  index_kgCO2eq: number
+  requetes_kgCO2eq: number
+  par_question: QuestionScore[]
+}
+interface QuestionAggregate {
+  runs: number; taux_insuffisant: number; lexical_moy: number | null; semantique_moy: number | null
+  verbatims_passage_moy: number; verbatims_reponse_moy: number; kgCO2eq_moy: number
+}
+
+interface TestResult {
+  questions?: QuestionsBlock | null
+  document: string
+  chunks_utilises: number
+  caracteres: number
+  modele: string
+  duree_s: number
+  carbone: { kWh: number | null; kgCO2eq: number | null; prompt_tokens: number | null; completion_tokens: number | null }
+  prompt: string
+  sortie_brute: string
+  resultat: {
+    entities: Array<{ name: string; type: string; description: string }>
+    relations: Array<{ source: string; target: string; description: string; type: string; strength: string }>
+    par_classe: Record<string, number>
+    par_predicat: Record<string, number>
+    classes_hors_ontologie: string[]
+    predicats_hors_ontologie: string[]
+    violations_domaine: Array<{ relation: string; source: string; source_type: string; target: string; target_type: string }>
+  }
+}
+
+interface Revision {
+  revision: string; version: string; status: string; author: string; saved_at: string; message: string
+  classes: number; relations: number
+}
+interface EvalAggregate {
+  revision: string; passages: number; conformes: number; taux_conformite: number
+  entites_moy: number; relations_moy: number; violations_moy: number; kgCO2eq_moy: number
+  violations_par_relation: Record<string, number>; predicats_hors_ontologie: Record<string, number>
+  classes_hors_ontologie: Record<string, number>; documents: string[]
+  questions?: Record<string, QuestionAggregate>; dataset_revisions?: string[]
+  questions_lexical_moy?: number | null; questions_semantique_moy?: number | null; questions_taux_insuffisant?: number | null
+}
+
+const PROPERTY_TYPES: PropertyType[] = ['texte', 'enum', 'date', 'booleen', 'reel', 'liste', 'reference']
+
+const WIDTH = 900
+const HEIGHT = 560
+const R = 46
+
+export default function OntologyEditor({
+  initial,
+  versions,
+  onLoadVersion,
+}: {
+  initial: Ontology
+  versions: Array<{ version: string; label: string; status: string }>
+  onLoadVersion: (version: string) => Promise<Ontology>
+}) {
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const testRef = useRef<HTMLElement | null>(null)
+  const evalRef = useRef<HTMLElement | null>(null)
+  const questionsRef = useRef<HTMLElement | null>(null)
+  const scrollTo = (r: React.RefObject<HTMLElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const simRef = useRef<d3.Simulation<SimClass, undefined> | null>(null)
+
+  const [onto, setOnto] = useState<Ontology>(initial)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [selectedRelation, setSelectedRelation] = useState<string | null>(null)
+  const [linkFrom, setLinkFrom] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [compareWith, setCompareWith] = useState<Ontology | null>(null)
+
+  // Test sur un extrait : la boucle editer -> extraire -> juger.
+  const [samples, setSamples] = useState<Array<{ slug: string; titre: string; chunks: number }>>([])
+  const [sampleSlug, setSampleSlug] = useState('')
+  const [maxChunks, setMaxChunks] = useState(1)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<TestResult | null>(null)
+  // Le test precedent reste affiche a cote du nouveau : c'est la comparaison
+  // avant/apres une modification qui fait de l'outil un instrument.
+  const [previousResult, setPreviousResult] = useState<TestResult | null>(null)
+  const [previousLabel, setPreviousLabel] = useState<string>('')
+  const [testOntology, setTestOntology] = useState<Ontology | null>(null)
+  const [previousOntology, setPreviousOntology] = useState<Ontology | null>(null)
+  const [testError, setTestError] = useState<string | null>(null)
+
+  // Versionnage collaboratif : auteur memorise sur le poste, message par
+  // enregistrement, historique des revisions et evaluations de la version.
+  const [author, setAuthor] = useState('')
+  const [commitMessage, setCommitMessage] = useState('')
+  const [conflict, setConflict] = useState<string | null>(null)
+  const [history, setHistory] = useState<Revision[]>([])
+  const [evaluations, setEvaluations] = useState<EvalAggregate[]>([])
+  const [runs, setRuns] = useState<Array<{ revision: string; evaluated_at: string; questions?: QuestionsBlock | null }>>([])
+  const [evaluating, setEvaluating] = useState(0)
+  const [evalTotal, setEvalTotal] = useState(3)
+  const [questions, setQuestions] = useState<ResearchQuestion[]>([])
+  const [questionsRevision, setQuestionsRevision] = useState('')
+  const [selectedQ, setSelectedQ] = useState<string[]>([])
+  const [savingQuestions, setSavingQuestions] = useState(false)
+  useEffect(() => {
+    fetch('/api/ontology/questions').then((r) => r.json()).then((d) => {
+      setQuestions(d.questions ?? [])
+      setQuestionsRevision(d.revision ?? '')
+    }).catch(() => setQuestions([]))
+  }, [])
+  const saveQuestions = async () => {
+    setSavingQuestions(true)
+    try {
+      const res = await fetch('/api/ontology/questions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questions, author }),
+      })
+      const d = await res.json()
+      if (!res.ok) throw new Error(d.error ?? `HTTP ${res.status}`)
+      setQuestions(d.questions); setQuestionsRevision(d.revision)
+      setMessage('Jeu de questions enregistre.')
+    } catch (e) { setMessage(String(e)) } finally { setSavingQuestions(false) }
+  }
+  /** Derniere reponse du GraphRAG a une question : test a l'ecran, sinon dernier passage enregistre. */
+  const lastAnswer = (id: string): { score: QuestionScore; origine: string } | null => {
+    const live = testResult?.questions?.par_question.find((p) => p.id === id)
+    if (live) return { score: live, origine: 'test en cours' }
+    for (const r of [...runs].reverse()) {
+      const sc = r.questions?.par_question.find((p) => p.id === id)
+      if (sc) return { score: sc, origine: `revision ${r.revision.slice(0, 15)}, ${r.evaluated_at.slice(0, 16).replace('T', ' ')}` }
+    }
+    return null
+  }
+  const patchQuestion = (id: string, patch: Partial<ResearchQuestion>) =>
+    setQuestions((qs) => qs.map((q) => (q.id === id ? { ...q, ...patch } : q)))
+
+  useEffect(() => {
+    try { setAuthor(localStorage.getItem('semanticrag-author') ?? '') } catch { /* navigation privee */ }
+  }, [])
+  const rememberAuthor = (v: string) => {
+    setAuthor(v)
+    try { localStorage.setItem('semanticrag-author', v) } catch { /* idem */ }
+  }
+  const refreshHistory = async (version: string) => {
+    try {
+      const h = await fetch(`/api/ontology/${version}/history`, { cache: 'no-store' }).then((r) => r.json())
+      setHistory(h.revisions ?? [])
+      const ev = await fetch(`/api/ontology/${version}/evaluations`, { cache: 'no-store' }).then((r) => r.json())
+      setEvaluations(ev.par_revision ?? [])
+      setRuns(ev.runs ?? [])
+    } catch { setHistory([]); setEvaluations([]); setRuns([]) }
+  }
+  useEffect(() => { refreshHistory(onto.version) }, [onto.version])
+
+  useEffect(() => {
+    fetch('/api/ontology/samples').then((r) => r.json()).then((d) => {
+      const docs = d.documents ?? []
+      setSamples(docs)
+      if (docs[0] && !sampleSlug) setSampleSlug(docs[0].slug)
+    }).catch(() => setSamples([]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const colors = useMemo(() => classColors(onto), [onto])
+  const issues = useMemo(() => validateOntology(onto), [onto])
+  const errors = issues.filter((i) => i.severity === 'erreur')
+  const readOnly = onto.status === 'stable'
+
+  const selectedClass = onto.classes.find((c) => c.name === selected) ?? null
+  const selectedRel = onto.relations.find((r) => r.name === selectedRelation) ?? null
+
+  // --- mutations ----------------------------------------------------------
+  const mutate = useCallback(
+    (fn: (draft: Ontology) => void) => {
+      if (readOnly) {
+        setMessage(
+          `La version ${onto.version} est stabilisee. Derivez-en une nouvelle pour la modifier.`,
+        )
+        return
+      }
+      setOnto((prev) => {
+        const draft = structuredClone(prev)
+        fn(draft)
+        return draft
+      })
+    },
+    [readOnly, onto.version],
+  )
+
+  const addClass = () => {
+    const base = 'NouvelleClasse'
+    let name = base
+    let i = 1
+    while (onto.classes.some((c) => c.name === name)) name = `${base}${++i}`
+    mutate((d) => {
+      d.classes.push({ name, description: '', properties: [], x: WIDTH / 2, y: HEIGHT / 2 })
+    })
+    setSelected(name)
+  }
+
+  const renameClass = (from: string, to: string) => {
+    const clean = to.trim()
+    if (!clean || onto.classes.some((c) => c.name === clean && c.name !== from)) return
+    mutate((d) => {
+      const c = d.classes.find((c) => c.name === from)
+      if (c) c.name = clean
+      // Le renommage doit suivre dans les relations, sinon elles pointent
+      // vers une classe qui n'existe plus.
+      for (const r of d.relations) {
+        r.domain = r.domain.map((x) => (x === from ? clean : x))
+        r.range = r.range.map((x) => (x === from ? clean : x))
+      }
+    })
+    setSelected(clean)
+  }
+
+  const deleteClass = (name: string) => {
+    mutate((d) => {
+      d.classes = d.classes.filter((c) => c.name !== name)
+      // Une relation privee de domaine ou de codomaine n'a plus de sens.
+      d.relations = d.relations.filter(
+        (r) => !r.domain.includes(name) && !r.range.includes(name),
+      )
+    })
+    setSelected(null)
+  }
+
+  const addRelation = (from: string, to: string) => {
+    const base = 'nouvelle_relation'
+    let name = base
+    let i = 1
+    while (onto.relations.some((r) => r.name === name)) name = `${base}_${++i}`
+    mutate((d) => {
+      d.relations.push({ name, domain: [from], range: [to], properties: [] })
+    })
+    setSelectedRelation(name)
+    setSelected(null)
+  }
+
+  /** Un nom de predicat devient un label Neo4j : ASCII, sans accents, blancs -> _. */
+  const predicateName = (raw: string) =>
+    raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, '_')
+
+  const renameRelation = (from: string, to: string) => {
+    const clean = predicateName(to)
+    if (!clean || onto.relations.some((r) => r.name === clean && r.name !== from)) return
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === from)
+      if (r) r.name = clean
+    })
+    setSelectedRelation(clean)
+  }
+
+  const deleteRelation = (name: string) => {
+    mutate((d) => { d.relations = d.relations.filter((r) => r.name !== name) })
+    setSelectedRelation(null)
+  }
+
+  const addProperty = (className: string) => {
+    mutate((d) => {
+      const c = d.classes.find((c) => c.name === className)
+      if (c) c.properties.push({ name: 'nouvelle_propriete', type: 'texte', source: 'extraction' })
+    })
+  }
+
+  const updateProperty = (className: string, i: number, patch: Partial<OntologyProperty>) =>
+    mutate((d) => {
+      const c = d.classes.find((c) => c.name === className)
+      if (c) c.properties[i] = { ...c.properties[i], ...patch }
+    })
+
+  const updateRelation = (name: string, patch: Partial<OntologyRelation>) =>
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === name)
+      if (r) Object.assign(r, patch)
+    })
+
+  /** Ajoute ou retire une classe du domaine ou du codomaine d'une relation. */
+  const toggleRelationClass = (name: string, slot: 'domain' | 'range', cls: string) =>
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === name)
+      if (!r) return
+      const current = r[slot] ?? []
+      r[slot] = current.includes(cls) ? current.filter((x) => x !== cls) : [...current, cls]
+    })
+
+  const addRelationProperty = (name: string) =>
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === name)
+      if (!r) return
+      r.properties = [...(r.properties ?? []), { name: 'nouvelle_propriete', type: 'texte', statut: 'a_instruire' }]
+    })
+
+  const updateRelationProperty = (name: string, i: number, patch: Partial<OntologyProperty>) =>
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === name)
+      if (r?.properties) r.properties[i] = { ...r.properties[i], ...patch }
+    })
+
+  const removeRelationProperty = (name: string, i: number) =>
+    mutate((d) => {
+      const r = d.relations.find((r) => r.name === name)
+      if (r?.properties) r.properties.splice(i, 1)
+    })
+
+  // --- test sur un extrait ------------------------------------------------
+  const runTest = async () => {
+    if (!sampleSlug) return
+    setTesting(true)
+    setTestError(null)
+    setTestResult(null)
+    try {
+      // On envoie l'ontologie telle qu'elle est a l'ecran, enregistree ou non :
+      // c'est precisement l'interet, juger un brouillon avant de le figer.
+      const res = await fetch('/api/ontology/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, questions: selectedQ.length ? selectedQ : undefined }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+      if (testResult) {
+        setPreviousResult(testResult)
+        setPreviousOntology(testOntology)
+        setPreviousLabel(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))
+      }
+      setTestResult(data)
+      setTestOntology(structuredClone(onto))
+    } catch (e) {
+      setTestError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  // --- persistance --------------------------------------------------------
+  const save = async (status: Ontology['status']) => {
+    if (status === 'stable' && errors.length) {
+      setMessage('Corrigez les erreurs avant de stabiliser cette version.')
+      return
+    }
+    setSaving(true)
+    setMessage(null)
+    // Les positions du canvas sont memorisees : un schema qui se reorganise a
+    // chaque ouverture n'est pas reconnaissable d'une seance a l'autre.
+    const sim = simRef.current?.nodes() ?? []
+    const payload: Ontology = {
+      ...onto,
+      status,
+      classes: onto.classes.map((c) => {
+        const n = sim.find((s) => s.name === c.name)
+        return n ? { ...c, x: Math.round(n.x ?? 0), y: Math.round(n.y ?? 0) } : c
+      }),
+    }
+    try {
+      setConflict(null)
+      const res = await fetch('/api/ontology', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, author, message: commitMessage, base_revision: onto.revision ?? null }),
+      })
+      const data = await res.json()
+      if (res.status === 409) {
+        setConflict(data.error ?? 'conflit')
+        throw new Error(data.error)
+      }
+      if (!res.ok) throw new Error(data.error ?? 'echec de l\'enregistrement')
+      setOnto({ ...payload, revision: data.revision, author, message: commitMessage })
+      setCommitMessage('')
+      refreshHistory(payload.version)
+      setMessage(
+        status === 'stable'
+          ? `Version ${payload.version} stabilisee.`
+          : `Brouillon ${payload.version} enregistre.`,
+      )
+    } catch (e) {
+      setMessage(String(e instanceof Error ? e.message : e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const restoreRevision = async (rev: Revision) => {
+    const raw: Ontology = await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`).then((r) => r.json())
+    // La revision restauree devient le brouillon de travail ; on garde la tete
+    // courante comme base pour que le prochain enregistrement soit controle.
+    setOnto({ ...raw, status: 'brouillon', revision: onto.revision })
+    setMessage(`Revision ${rev.revision} restauree comme brouillon (non enregistree).`)
+  }
+  const compareRevision = async (rev: Revision) => {
+    setCompareWith(await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`).then((r) => r.json()))
+  }
+
+  /** Evalue la revision enregistree : N passages, resultats agreges cote serveur. */
+  const evaluate = async (n = 3) => {
+    if (!onto.revision || !sampleSlug) return
+    setEvaluating(1)
+    setEvalTotal(n)
+    let failed = 0
+    const countPassages = async () => {
+      const ev = await fetch(`/api/ontology/${onto.version}/evaluations`, { cache: 'no-store' }).then((r) => r.json()).catch(() => null)
+      return (ev?.par_revision as EvalAggregate[] | undefined)?.find((a) => a.revision === onto.revision)?.passages ?? 0
+    }
+    const before = await countPassages()
+    try {
+      for (let i = 0; i < n; i++) {
+        setEvaluating(i + 1)
+        const res = await fetch('/api/ontology/test', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, record: true, questions: selectedQ.length ? selectedQ : undefined }),
+        })
+        if (!res.ok) failed++
+        // La ligne de la revision apparait des le premier passage.
+        await refreshHistory(onto.version)
+      }
+      // Verite du serveur : un appel peut depasser le delai du proxy (5 min) et
+      // pourtant aboutir ; seul le compte de passages enregistres fait foi.
+      const added = (await countPassages()) - before
+      const lost = n - added
+      setMessage(
+        `Serie terminee : ${added} passage(s) enregistre(s) sur ${n}` +
+        (lost > 0 ? ` — ${lost} perdu(s) (delai ou modele).` : failed ? ` (le proxy a expire ${failed} fois, mais le serveur a termine).` : '.'))
+    } finally { setEvaluating(0) }
+  }
+
+  const derive = () => {
+    const draft = deriveDraft(onto)
+    setOnto(draft)
+    setCompareWith(null)
+    setMessage(`Brouillon ${draft.version} derive de la v${onto.version}.`)
+  }
+
+  const compare = async (version: string) => {
+    if (!version) { setCompareWith(null); return }
+    try {
+      setCompareWith(await onLoadVersion(version))
+    } catch (e) {
+      setMessage(String(e))
+    }
+  }
+
+  const diff = useMemo(
+    () => (compareWith ? diffOntologies(compareWith, onto) : null),
+    [compareWith, onto],
+  )
+
+  // --- rendu d3 -----------------------------------------------------------
+  useEffect(() => {
+    if (!svgRef.current) return
+    const svg = d3.select(svgRef.current)
+    svg.selectAll('*').remove()
+
+    const nodes: SimClass[] = onto.classes.map((c) => ({
+      ...c,
+      x: c.x ?? WIDTH / 2 + (Math.random() - 0.5) * 200,
+      y: c.y ?? HEIGHT / 2 + (Math.random() - 0.5) * 200,
+    }))
+    const byName = new Map(nodes.map((n) => [n.name, n]))
+
+    // Plusieurs relations peuvent joindre le meme couple de classes : on les
+    // courbe differemment pour qu'elles restent toutes lisibles.
+    const pairCount = new Map<string, number>()
+    const drawn = new Set<string>()
+    const links: SimLink[] = []
+    for (const r of onto.relations) {
+      for (const s of r.domain) {
+        for (const t of r.range) {
+          if (!byName.has(s) || (!byName.has(t) && t !== THESAURUS_CLASS)) continue
+          if (t === THESAURUS_CLASS) continue
+          // Une relation bidirectionnelle declare le meme couple dans les
+          // deux sens : on ne trace qu'un trait, sinon le libelle se superpose.
+          const seenKey = `${r.name}~${[s, t].sort().join('~')}`
+          if (drawn.has(seenKey)) continue
+          drawn.add(seenKey)
+          const key = [s, t].sort().join('~')
+          const rank = pairCount.get(key) ?? 0
+          pairCount.set(key, rank + 1)
+          links.push({ source: s, target: t, relation: r, rank })
+        }
+      }
+    }
+
+    const defs = svg.append('defs')
+    defs.append('marker')
+      .attr('id', 'arrow').attr('viewBox', '0 -5 10 10').attr('refX', 10)
+      .attr('refY', 0).attr('markerWidth', 7).attr('markerHeight', 7)
+      .attr('orient', 'auto')
+      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#94a3b8')
+
+    const g = svg.append('g')
+    svg.call(
+      d3.zoom<SVGSVGElement, unknown>()
+        .scaleExtent([0.4, 2.5])
+        .filter((e: Event) => e.type !== 'wheel' || (e as WheelEvent).ctrlKey || (e as WheelEvent).metaKey)
+        .on('zoom', (e) => g.attr('transform', e.transform)) as never,
+    )
+
+    const linkG = g.append('g')
+    const linkPath = linkG.selectAll('path').data(links).join('path')
+      .attr('fill', 'none')
+      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#0f172a' : '#94a3b8'))
+      .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
+      .attr('marker-end', 'url(#arrow)')
+      .style('cursor', 'pointer')
+      .on('click', (_e, d) => { setSelectedRelation(d.relation.name); setSelected(null) })
+
+    const linkLabel = linkG.selectAll('text').data(links).join('text')
+      .text((d) => d.relation.name)
+      .attr('font-size', 10).attr('fill', '#475569')
+      .attr('text-anchor', 'middle').style('pointer-events', 'none')
+
+    const nodeG = g.append('g').selectAll('g').data(nodes).join('g')
+      .style('cursor', 'grab')
+      .call(
+        d3.drag<SVGGElement, SimClass>()
+          .on('start', (e, d) => {
+            if (!e.active) simRef.current?.alphaTarget(0.25).restart()
+            d.fx = d.x; d.fy = d.y
+          })
+          .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y })
+          .on('end', (e, d) => {
+            if (!e.active) simRef.current?.alphaTarget(0)
+            // On garde la classe la ou elle a ete deposee.
+            d.fx = e.x; d.fy = e.y
+          }) as never,
+      )
+      .on('click', (_e, d) => {
+        if (linkFrom && linkFrom !== d.name) {
+          addRelation(linkFrom, d.name)
+          setLinkFrom(null)
+        } else {
+          setSelected(d.name)
+          setSelectedRelation(null)
+        }
+      })
+
+    nodeG.append('circle')
+      .attr('r', R)
+      .attr('fill', (d) => colors[d.name] ?? '#cbd5e1')
+      .attr('stroke', (d) =>
+        d.name === selected ? '#0f172a' : d.name === linkFrom ? '#f59e0b' : '#fff')
+      .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
+      .attr('opacity', 0.9)
+
+    nodeG.append('text')
+      .text((d) => d.name)
+      .attr('text-anchor', 'middle').attr('dy', 4)
+      .attr('font-size', 12).attr('font-weight', 600).attr('fill', '#0f172a')
+      .style('pointer-events', 'none')
+
+    nodeG.append('text')
+      .text((d) => (d.properties.length ? `${d.properties.length} prop.` : ''))
+      .attr('text-anchor', 'middle').attr('dy', 20)
+      .attr('font-size', 9).attr('fill', '#334155')
+      .style('pointer-events', 'none')
+
+    const sim = d3.forceSimulation<SimClass>(nodes)
+      .force('link', d3.forceLink<SimClass, SimLink>(links).id((d) => d.name).distance(210))
+      .force('charge', d3.forceManyBody().strength(-900))
+      .force('center', d3.forceCenter(WIDTH / 2, HEIGHT / 2))
+      // Principe #4 : garder de l'espace entre les noeuds pour voir les relations.
+      .force('collide', d3.forceCollide(R * 2))
+      .on('tick', () => {
+        linkPath.attr('d', (d) => {
+          const s = d.source as SimClass
+          const t = d.target as SimClass
+          const dx = (t.x ?? 0) - (s.x ?? 0)
+          const dy = (t.y ?? 0) - (s.y ?? 0)
+          const dr = Math.hypot(dx, dy) * (1.6 + d.rank * 0.9)
+          return `M${s.x},${s.y}A${dr},${dr} 0 0,1 ${t.x},${t.y}`
+        })
+        linkLabel
+          .attr('x', (d) => (((d.source as SimClass).x ?? 0) + ((d.target as SimClass).x ?? 0)) / 2)
+          .attr('y', (d) => (((d.source as SimClass).y ?? 0) + ((d.target as SimClass).y ?? 0)) / 2 - 6 - d.rank * 12)
+        nodeG.attr('transform', (d) => `translate(${d.x},${d.y})`)
+      })
+
+    simRef.current = sim
+    return () => { sim.stop() }
+  }, [onto, colors, selected, selectedRelation, linkFrom])
+
+  // --- interface ----------------------------------------------------------
+  return (
+    <div className="flex flex-col gap-4 lg:flex-row">
+      <div className="flex-1">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="rounded bg-slate-900 px-2 py-1 text-xs font-semibold text-white">
+            v{onto.version}
+          </span>
+          <span
+            className={`rounded px-2 py-1 text-xs font-medium ${
+              readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {readOnly ? 'stabilisee' : 'brouillon'}
+          </span>
+          {onto.parent && (
+            <span className="text-xs text-slate-500">derivee de v{onto.parent}</span>
+          )}
+
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button onClick={addClass} disabled={readOnly}
+              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
+              + Classe
+            </button>
+            <button
+              onClick={() => setLinkFrom(selected)}
+              disabled={readOnly || !selected}
+              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
+              {linkFrom ? 'Choisir la cible…' : '+ Relation'}
+            </button>
+            <input className="w-28 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="votre nom"
+              value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (memorise sur ce poste)" />
+            <input className="w-44 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="message (pourquoi ?)"
+              value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={readOnly} />
+            <button onClick={() => save('brouillon')} disabled={readOnly || saving}
+              className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-40">
+              Enregistrer
+            </button>
+            <button onClick={() => save('stable')} disabled={readOnly || saving || !!errors.length}
+              className="rounded bg-slate-900 px-3 py-1 text-sm text-white disabled:opacity-40">
+              Stabiliser
+            </button>
+            <button onClick={derive}
+              className="rounded border border-slate-300 px-3 py-1 text-sm">
+              Deriver v{onto.version}→
+            </button>
+          </div>
+        </div>
+
+        {linkFrom && (
+          <p className="mb-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Relation depuis « {linkFrom} » : cliquez la classe cible.{' '}
+            <button className="underline" onClick={() => setLinkFrom(null)}>annuler</button>
+          </p>
+        )}
+        {conflict && (
+          <p className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
+            {conflict}.{' '}
+            <button className="underline" onClick={() => location.reload()}>Recharger la derniere revision</button>
+            {' '}— vos modifications locales seront perdues ; notez-les avant.
+          </p>
+        )}
+        {message && (
+          <p className="mb-2 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{message}</p>
+        )}
+
+        <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          className="w-full rounded-lg border border-slate-200 bg-white" />
+
+        {testResult && previousResult && previousOntology && (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <OntologyMini ontology={previousOntology} title={`Avant (${previousLabel}) — ontologie appliquee`} />
+            <ExtractionPreview
+              title="Avant — graphe extrait"
+              entities={previousResult.resultat.entities}
+              relations={previousResult.resultat.relations}
+              violations={previousResult.resultat.violations_domaine}
+              predicatsHorsOntologie={previousResult.resultat.predicats_hors_ontologie}
+              colors={classColors(previousOntology)}
+              classNames={previousOntology.classes.map((c) => c.name)}
+            />
+          </div>
+        )}
+        {testResult && testOntology && (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <OntologyMini ontology={testOntology}
+              title={previousResult ? `Apres (v${testOntology.version}) — ontologie appliquee` : `Ontologie appliquee (v${testOntology.version})`} />
+            <ExtractionPreview
+              title={previousResult ? 'Apres — graphe extrait' : `Graphe extrait — ${samples.find((d) => d.slug === testResult.document)?.titre ?? testResult.document}`}
+              entities={testResult.resultat.entities}
+              relations={testResult.resultat.relations}
+              violations={testResult.resultat.violations_domaine}
+              predicatsHorsOntologie={testResult.resultat.predicats_hors_ontologie}
+              colors={classColors(testOntology)}
+              classNames={testOntology.classes.map((c) => c.name)}
+            />
+          </div>
+        )}
+        {testResult && previousResult && (
+          <p className="mt-2 text-xs text-slate-600">
+            <span className="font-semibold">Delta : </span>
+            entites {previousResult.resultat.entities.length} → {testResult.resultat.entities.length},{' '}
+            relations {previousResult.resultat.relations.length} → {testResult.resultat.relations.length},{' '}
+            hors domaine {previousResult.resultat.violations_domaine.length} → {testResult.resultat.violations_domaine.length},{' '}
+            hors vocabulaire {previousResult.resultat.predicats_hors_ontologie.length} → {testResult.resultat.predicats_hors_ontologie.length}.{' '}
+            <span className="text-slate-500">
+              Le modele ne rend jamais deux fois exactement la meme extraction : seul un ecart qui persiste
+              d&apos;un passage a l&apos;autre est imputable a l&apos;ontologie.
+            </span>
+            <button className="ml-2 underline" onClick={() => { setPreviousResult(null); setPreviousOntology(null); setPreviousLabel('') }}>
+              oublier le precedent
+            </button>
+          </p>
+        )}
+
+        {!!issues.length && (
+          <ul className="mt-3 space-y-1 text-sm">
+            {issues.map((i, k) => (
+              <li key={k} className={i.severity === 'erreur' ? 'text-red-700' : 'text-amber-700'}>
+                {i.severity === 'erreur' ? '✕' : '!'} {i.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <aside className="w-full space-y-4 lg:w-96">
+        {selectedClass && (
+          <section className="rounded-lg border border-slate-200 bg-white p-4">
+            <h3 className="mb-2 text-sm font-semibold">Classe</h3>
+            <input
+              className="mb-2 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              value={selectedClass.name} disabled={readOnly}
+              onChange={(e) => renameClass(selectedClass.name, e.target.value)}
+            />
+            <textarea
+              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              rows={3} placeholder="Description" disabled={readOnly}
+              value={selectedClass.description ?? ''}
+              onChange={(e) =>
+                mutate((d) => {
+                  const c = d.classes.find((c) => c.name === selectedClass.name)
+                  if (c) c.description = e.target.value
+                })
+              }
+            />
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-xs font-semibold uppercase text-slate-500">Proprietes</h4>
+              <button onClick={() => addProperty(selectedClass.name)} disabled={readOnly}
+                className="text-xs underline disabled:opacity-40">ajouter</button>
+            </div>
+            <ul className="space-y-2">
+              {selectedClass.properties.map((p, i) => (
+                <li key={i} className="rounded border border-slate-100 p-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                      value={p.name} disabled={readOnly}
+                      onChange={(e) => updateProperty(selectedClass.name, i, { name: e.target.value })}
+                    />
+                    <select
+                      className="rounded border border-slate-300 px-1 py-1 text-xs"
+                      value={p.type} disabled={readOnly}
+                      onChange={(e) => updateProperty(selectedClass.name, i, { type: e.target.value as PropertyType })}>
+                      {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                    <select
+                      className="rounded border border-slate-300 px-1 py-1 text-xs"
+                      title="Qui renseigne cette propriete : le modele (extraction), le manifeste du corpus, ou un alignement sur un thesaurus"
+                      value={p.source ?? 'extraction'} disabled={readOnly}
+                      onChange={(e) => updateProperty(selectedClass.name, i, { source: e.target.value as OntologyProperty['source'] })}>
+                      <option value="extraction">extraction</option>
+                      <option value="manifeste">manifeste</option>
+                      <option value="alignement">alignement</option>
+                    </select>
+                    <button disabled={readOnly}
+                      onClick={() =>
+                        mutate((d) => {
+                          const c = d.classes.find((c) => c.name === selectedClass.name)
+                          if (c) c.properties.splice(i, 1)
+                        })
+                      }
+                      className="text-xs text-red-600 disabled:opacity-40">✕</button>
+                  </div>
+                  {p.type === 'enum' && (
+                    <input
+                      className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                      placeholder="valeurs possibles, separees par des virgules"
+                      value={(p.valeurs ?? []).join(', ')} disabled={readOnly}
+                      onChange={(e) =>
+                        updateProperty(selectedClass.name, i, {
+                          valeurs: e.target.value.split(',').map((v) => v.trim()).filter(Boolean),
+                        })
+                      }
+                    />
+                  )}
+                  {p.note && <p className="mt-1 text-[11px] text-slate-500">{p.note}</p>}
+                </li>
+              ))}
+            </ul>
+            <button onClick={() => deleteClass(selectedClass.name)} disabled={readOnly}
+              className="mt-4 text-xs text-red-700 underline disabled:opacity-40">
+              Supprimer cette classe
+            </button>
+          </section>
+        )}
+
+        {selectedRel && (
+          <section className="rounded-lg border border-slate-200 bg-white p-4">
+            <h3 className="mb-2 text-sm font-semibold">Relation</h3>
+            <input
+              className="mb-2 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              value={selectedRel.name} disabled={readOnly}
+              onChange={(e) => renameRelation(selectedRel.name, e.target.value)}
+            />
+            <input
+              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              placeholder="relation inverse (ex. est_realise_par)" value={selectedRel.inverse ?? ''} disabled={readOnly}
+              onChange={(e) => updateRelation(selectedRel.name, { inverse: predicateName(e.target.value) })}
+            />
+
+            {(['domain', 'range'] as const).map((slot) => (
+              <div key={slot} className="mb-3">
+                <h4 className="mb-1 text-xs font-semibold uppercase text-slate-500">
+                  {slot === 'domain' ? 'Depuis (domaine)' : 'Vers (codomaine)'}
+                </h4>
+                <div className="flex flex-wrap gap-1">
+                  {[...onto.classes.map((c) => c.name), THESAURUS_CLASS].map((cls) => {
+                    const on = (selectedRel[slot] ?? []).includes(cls)
+                    return (
+                      <button key={cls} disabled={readOnly}
+                        onClick={() => toggleRelationClass(selectedRel.name, slot, cls)}
+                        className={`rounded-full border px-2 py-0.5 text-xs disabled:opacity-40 ${
+                          on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600'
+                        }`}>
+                        {cls}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <label className="mb-3 flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" disabled={readOnly} checked={!!selectedRel.bidirectionnel}
+                onChange={(e) => updateRelation(selectedRel.name, { bidirectionnel: e.target.checked })} />
+              bidirectionnelle (les deux sens sont possibles)
+            </label>
+
+            <textarea
+              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+              rows={2} placeholder="Exemple donne au modele (facultatif)" disabled={readOnly}
+              value={selectedRel.exemple ?? ''}
+              onChange={(e) => updateRelation(selectedRel.name, { exemple: e.target.value })}
+            />
+
+            <div className="mb-1 flex items-center justify-between">
+              <h4 className="text-xs font-semibold uppercase text-slate-500">Proprietes de la relation</h4>
+              <button onClick={() => addRelationProperty(selectedRel.name)} disabled={readOnly}
+                className="text-xs underline disabled:opacity-40">ajouter</button>
+            </div>
+            <ul className="mb-2 space-y-1">
+              {(selectedRel.properties ?? []).map((p, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <input className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                    value={p.name} disabled={readOnly}
+                    onChange={(e) => updateRelationProperty(selectedRel.name, i, { name: e.target.value })} />
+                  <button disabled={readOnly}
+                    title="Une propriete « a instruire » est un besoin exprime mais pas encore resolu techniquement"
+                    onClick={() => updateRelationProperty(selectedRel.name, i, { statut: p.statut === 'a_instruire' ? 'requis' : 'a_instruire' })}
+                    className={`rounded px-1 text-[10px] ${p.statut === 'a_instruire' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                    {p.statut === 'a_instruire' ? 'a instruire' : 'requis'}
+                  </button>
+                  <button disabled={readOnly} onClick={() => removeRelationProperty(selectedRel.name, i)}
+                    className="text-xs text-red-600 disabled:opacity-40">✕</button>
+                </li>
+              ))}
+            </ul>
+            {selectedRel.note && <p className="mb-2 text-[11px] text-slate-500">{selectedRel.note}</p>}
+            <button onClick={() => deleteRelation(selectedRel.name)} disabled={readOnly}
+              className="text-xs text-red-700 underline disabled:opacity-40">
+              Supprimer cette relation
+            </button>
+          </section>
+        )}
+
+        <section ref={testRef} className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-1 text-sm font-semibold">Tester sur un extrait</h3>
+          <p className="mb-2 text-xs text-slate-500">
+            Envoie l&apos;ontologie affichee (meme non enregistree) au modele sur un passage
+            reel du corpus, et montre ce qu&apos;il en extrait. Rien n&apos;est ecrit en base.
+          </p>
+          <div className="mb-2 flex gap-2">
+            <select className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+              value={sampleSlug} onChange={(e) => setSampleSlug(e.target.value)} disabled={!samples.length}>
+              {!samples.length && <option value="">aucun document disponible</option>}
+              {samples.map((d) => <option key={d.slug} value={d.slug}>{d.titre} ({d.chunks} chunks)</option>)}
+            </select>
+            <select className="rounded border border-slate-300 px-1 py-1 text-xs" value={maxChunks}
+              onChange={(e) => setMaxChunks(Number(e.target.value))}>
+              {[1, 2, 3].map((n) => <option key={n} value={n}>{n} chunk{n > 1 ? 's' : ''}</option>)}
+            </select>
+          </div>
+          <p className="mb-2 text-[11px] text-slate-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
+          <button onClick={runTest} disabled={testing || !sampleSlug || !!errors.length}
+            className="w-full rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
+            {testing ? 'Extraction en cours… (30 s a 2 min)' : 'Lancer le test'}
+          </button>
+          {testError && <p className="mt-2 text-xs text-red-700">{testError}</p>}
+
+          {testResult && (
+            <div className="mt-3 space-y-2 text-xs">
+              <p className="text-slate-600">
+                {testResult.resultat.entities.length} entites, {testResult.resultat.relations.length} relations —{' '}
+                {testResult.modele}, {testResult.duree_s} s
+                {testResult.carbone.kgCO2eq != null && <>, {(testResult.carbone.kgCO2eq * 1000).toFixed(2)} g CO₂eq</>}
+              </p>
+              {testResult.questions && (
+                <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-2">
+                  <p className="text-slate-600">
+                    <span className="font-semibold">GraphRAG sur l&apos;extrait</span> — index {testResult.questions.duree_s} s,{' '}
+                    {((testResult.questions.index_kgCO2eq + testResult.questions.requetes_kgCO2eq) * 1000).toFixed(2)} g CO₂eq
+                  </p>
+                  {testResult.questions.par_question.map((pq) => {
+                    const q = questions.find((x) => x.id === pq.id)
+                    return (
+                      <div key={pq.id} className="rounded border border-slate-200 bg-white p-2">
+                        <p className="font-semibold">{pq.id} — {q?.question}</p>
+                        {pq.erreur ? <p className="text-red-700">{pq.erreur}</p> : (
+                          <>
+                            <p className={`whitespace-pre-wrap ${pq.insuffisant ? 'text-amber-700' : 'text-slate-700'}`}>{pq.reponse}</p>
+                            <p className="mt-1 text-slate-500">
+                              {pq.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
+                              {pq.reference_disponible
+                                ? <>lexical {pq.lexical ?? '—'} · semantique {pq.semantique ?? '—'} · verbatims : {pq.verbatims_dans_passage}/{pq.verbatims_attendus} dans le passage, {pq.verbatims_dans_reponse}/{pq.verbatims_attendus} dans la reponse</>
+                                : <>pas de reference redigee</>}
+                            </p>
+                            {q && pq.reponse && (
+                              <button onClick={() => patchQuestion(q.id, { reponse_attendue: pq.reponse ?? '' })}
+                                className="mt-1 rounded border border-slate-300 px-2 py-0.5 text-[11px]">
+                                Copier comme reference
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              <div>
+                <span className="font-semibold">Par classe : </span>
+                {Object.entries(testResult.resultat.par_classe).map(([k, v]) => (
+                  <span key={k} className="mr-2 inline-block rounded px-1"
+                    style={{ backgroundColor: colors[onto.classes.find((c) => c.name.toUpperCase() === k.toUpperCase())?.name ?? ''] ?? '#e2e8f0' }}>
+                    {k} {v}
+                  </span>
+                ))}
+              </div>
+              <div>
+                <span className="font-semibold">Par predicat : </span>
+                {Object.entries(testResult.resultat.par_predicat).map(([k, v]) => (
+                  <span key={k} className="mr-2 inline-block rounded bg-slate-100 px-1">{k} {v}</span>
+                ))}
+              </div>
+              {!!testResult.resultat.classes_hors_ontologie.length && (
+                <p className="text-red-700">✕ classes hors ontologie : {testResult.resultat.classes_hors_ontologie.join(', ')}</p>
+              )}
+              {!!testResult.resultat.predicats_hors_ontologie.length && (
+                <p className="text-red-700">✕ predicats hors ontologie : {testResult.resultat.predicats_hors_ontologie.join(', ')}</p>
+              )}
+              {!!testResult.resultat.violations_domaine.length && (
+                <div className="text-amber-700">
+                  ! {testResult.resultat.violations_domaine.length} relation(s) hors domaine/codomaine :
+                  <ul className="ml-3 list-disc">
+                    {testResult.resultat.violations_domaine.slice(0, 5).map((v, i) => (
+                      <li key={i}>{v.source} ({v.source_type}) —{v.relation}→ {v.target} ({v.target_type})</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {!testResult.resultat.classes_hors_ontologie.length &&
+                !testResult.resultat.predicats_hors_ontologie.length &&
+                !testResult.resultat.violations_domaine.length && (
+                <p className="text-emerald-700">✓ extraction entierement conforme a l&apos;ontologie</p>
+              )}
+              <details>
+                <summary className="cursor-pointer text-slate-600">Liste des relations (le graphe est sous le canevas)</summary>
+                <ul className="mt-1 max-h-48 overflow-auto rounded bg-slate-50 p-2">
+                  {testResult.resultat.relations.map((r, i) => (
+                    <li key={i} className="mb-1">
+                      <span className="font-medium">{r.source}</span> —<span className="text-slate-500">{r.type || '?'}</span>→{' '}
+                      <span className="font-medium">{r.target}</span>
+                      <span className="block text-[11px] text-slate-500">{r.description}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              <details>
+                <summary className="cursor-pointer text-slate-600">Ce que recoit exactement le modele (prompt)</summary>
+                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-[11px]">{testResult.prompt}</pre>
+              </details>
+            </div>
+          )}
+        </section>
+
+        <section ref={evalRef} className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-1 text-sm font-semibold">Evaluation de la v{onto.version}</h3>
+          <p className="mb-2 text-xs text-slate-500">
+            Plusieurs passages sur le meme extrait, agreges par revision : seul un ecart qui se repete est
+            imputable a l&apos;ontologie, pas au modele.
+          </p>
+          {(() => {
+            const doc = samples.find((d) => d.slug === sampleSlug)?.titre
+            const minutes = 3 * (selectedQ.length ? 4 : 1)
+            const requetes = 3 * (selectedQ.length ? 15 + 2 * selectedQ.length : 2)
+            const Row = ({ ok, label, hint, action, onAction }: { ok: boolean | null; label: string; hint?: string; action?: string; onAction?: () => void }) => (
+              <li className="flex items-start gap-1.5">
+                <span className={ok === true ? 'text-emerald-700' : ok === false ? 'text-red-700' : 'text-slate-400'}>{ok === true ? '✓' : ok === false ? '✗' : '○'}</span>
+                <span className="flex-1">
+                  <span className="font-semibold">{label}</span>{hint && <> — {hint}</>}
+                  {action && <> <button onClick={onAction} className="underline">{action}</button></>}
+                </span>
+              </li>
+            )
+            return (
+              <>
+                <ul className="mb-2 space-y-1 text-xs text-slate-700">
+                  <Row ok={!!onto.revision} label="Revision enregistree"
+                    hint={onto.revision ? `${onto.author || 'anonyme'}, ${onto.revision.slice(0, 15)}` : "enregistrez le brouillon (barre du haut) : une mesure se rattache a une revision"} />
+                  <Row ok={!!sampleSlug} label="Extrait choisi"
+                    hint={sampleSlug ? `${doc}, ${maxChunks} chunk${maxChunks > 1 ? 's' : ''}` : 'aucun document disponible'}
+                    action="modifier" onAction={() => scrollTo(testRef)} />
+                  <Row ok={selectedQ.length ? true : null} label="Questions de recherche"
+                    hint={selectedQ.length ? selectedQ.join(', ') + ' (posees au GraphRAG a chaque passage)' : "aucune : l'evaluation mesurera seulement la conformite de l'extraction"}
+                    action="choisir" onAction={() => scrollTo(questionsRef)} />
+                </ul>
+                {onto.revision && sampleSlug && (
+                  <p className="mb-2 text-xs text-slate-500">
+                    3 passages sur <em>{doc}</em> ({maxChunks} chunk{maxChunks > 1 ? 's' : ''})
+                    {selectedQ.length ? `, questions ${selectedQ.join(' et ')}` : ''} — ≈ {minutes} min, ~{requetes} requetes au modele.
+                  </p>
+                )}
+                <button onClick={() => evaluate(3)} disabled={!onto.revision || !sampleSlug || evaluating > 0 || testing}
+                  className="mb-2 w-full rounded border border-slate-900 px-3 py-1.5 text-sm disabled:opacity-40">
+                  {evaluating ? `Passage ${evaluating} / ${evalTotal} — extraction${selectedQ.length ? ', index GraphRAG et questions' : ''}…` : 'Lancer l\'evaluation (3 passages)'}
+                </button>
+              </>
+            )
+          })()}
+          {!!evaluations.length && (
+            <table className="w-full text-[11px]">
+              <thead><tr className="text-left text-slate-500"><th>revision</th><th>pass.</th><th>conf.</th><th>ent.</th><th>rel.</th><th>viol.</th><th>gCO₂</th><th>lex.</th><th>sem.</th><th>insuf.</th></tr></thead>
+              <tbody>
+                {evaluations.map((a) => (
+                  <tr key={a.revision} className={a.revision === onto.revision ? 'font-semibold' : ''}>
+                    <td title={a.revision}>{a.revision.slice(0, 15)}</td><td>{a.passages}</td>
+                    <td>{Math.round(a.taux_conformite * 100)} %</td><td>{a.entites_moy}</td><td>{a.relations_moy}</td>
+                    <td title={Object.entries(a.violations_par_relation).map(([k, v]) => `${k}: ${v}`).join(', ')}>{a.violations_moy}</td>
+                    <td>{(a.kgCO2eq_moy * 1000).toFixed(2)}</td>
+                    <td>{a.questions_lexical_moy ?? '—'}</td><td>{a.questions_semantique_moy ?? '—'}</td>
+                    <td>{a.questions_taux_insuffisant == null ? '—' : `${Math.round(a.questions_taux_insuffisant * 100)} %`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {evaluations.some((a) => a.questions && Object.keys(a.questions).length) && (
+            <table className="mt-2 w-full text-[11px]">
+              <thead><tr className="text-left text-slate-500"><th>question</th>
+                {evaluations.map((a) => <th key={a.revision} title={a.revision}>{a.revision.slice(0, 15)}</th>)}</tr></thead>
+              <tbody>
+                {questions.map((q) => (
+                  <tr key={q.id}>
+                    <td title={q.question}>{q.id}</td>
+                    {evaluations.map((a) => {
+                      const s = a.questions?.[q.id]
+                      return <td key={a.revision} title={s ? `${s.runs} passage(s), verbatims ${s.verbatims_reponse_moy}/${q.verbatims.length}` : ''}>
+                        {!s ? '—' : s.lexical_moy == null ? (s.taux_insuffisant >= 1 ? 'insuf.' : 'sans ref.') : `${s.lexical_moy} / ${s.semantique_moy ?? '—'}`}
+                      </td>
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-2 text-sm font-semibold">Historique de la v{onto.version}</h3>
+          {!history.length && <p className="text-xs text-slate-500">Aucune revision enregistree.</p>}
+          <ul className="space-y-1 text-xs">
+            {history.map((h) => (
+              <li key={h.revision} className={`rounded px-2 py-1 ${h.revision === onto.revision ? 'bg-slate-100' : ''}`}>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">{h.author || 'anonyme'}</span>
+                  <span className="text-slate-500">{h.saved_at.replace('T', ' ').slice(0, 16)}</span>
+                  <span className="ml-auto text-slate-400">{h.classes} cl. / {h.relations} rel.</span>
+                </div>
+                {h.message && <div className="text-slate-600">{h.message}</div>}
+                <div className="mt-0.5 flex gap-3">
+                  <button className="underline" onClick={() => compareRevision(h)}>comparer</button>
+                  <button className="underline" onClick={() => restoreRevision(h)}>restaurer</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-2 text-sm font-semibold">Comparer a une version</h3>
+          <select
+            className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
+            onChange={(e) => compare(e.target.value)} defaultValue="">
+            <option value="">—</option>
+            {versions.filter((v) => v.version !== onto.version).map((v) => (
+              <option key={v.version} value={v.version}>
+                v{v.version} ({v.status})
+              </option>
+            ))}
+          </select>
+
+          {diff && (
+            <div className="mt-3 space-y-2 text-xs">
+              {isDiffEmpty(diff) ? (
+                <p className="text-slate-500">Aucune difference.</p>
+              ) : (
+                <>
+                  {diff.classesAjoutees.map((c) => (
+                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
+                  ))}
+                  {diff.classesSupprimees.map((c) => (
+                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
+                  ))}
+                  {diff.classesModifiees.map((c) => (
+                    <p key={`~${c.name}`} className="text-slate-700">
+                      ~ {c.name} : {c.proprietes.join(', ')}
+                    </p>
+                  ))}
+                  {diff.relationsAjoutees.map((r) => (
+                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
+                  ))}
+                  {diff.relationsSupprimees.map((r) => (
+                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
+                  ))}
+                  {diff.relationsModifiees.map((r) => (
+                    <p key={`~r${r.name}`} className="text-slate-700">
+                      ~ {r.name} : {r.changements.join(' ; ')}
+                    </p>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section ref={questionsRef} className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-1 text-sm font-semibold">Questions de recherche</h3>
+          <p className="mb-2 text-xs text-slate-500">
+            Jeu de test partage par toutes les versions. Cochez les questions a poser au GraphRAG : elles seront
+            incluses dans le prochain test et dans la prochaine evaluation. La reponse attendue et les verbatims
+            servent de reference.
+          </p>
+          <p className="mb-2 text-[11px] text-slate-600">
+            {selectedQ.length ? `${selectedQ.length} question(s) selectionnee(s) pour l'evaluation` : 'Aucune question selectionnee'}
+            {' '}<button onClick={() => scrollTo(evalRef)} className="underline">↑ lancer l&apos;evaluation</button>
+          </p>
+          <div className="space-y-3">
+            {questions.map((q) => (
+              <div key={q.id} className="rounded border border-slate-200 p-2 text-xs">
+                <div className="flex items-start gap-2">
+                  <input type="checkbox" checked={selectedQ.includes(q.id)} className="mt-1"
+                    onChange={(e) => setSelectedQ((s) => (e.target.checked ? [...s, q.id] : s.filter((x) => x !== q.id)))} />
+                  <textarea value={q.question} rows={2} className="flex-1 rounded border border-slate-200 px-1 py-0.5"
+                    onChange={(e) => patchQuestion(q.id, { question: e.target.value })} />
+                  <button onClick={() => setQuestions((qs) => qs.filter((x) => x.id !== q.id))} className="text-slate-400" title="Supprimer">✕</button>
+                </div>
+                <textarea value={q.reponse_attendue} rows={3} placeholder="Reponse attendue (reference)"
+                  className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5"
+                  onChange={(e) => patchQuestion(q.id, { reponse_attendue: e.target.value })} />
+                <textarea value={q.verbatims.join('\n')} rows={2} placeholder="Verbatims attendus, un par ligne"
+                  className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5"
+                  onChange={(e) => patchQuestion(q.id, { verbatims: e.target.value.split('\n') })} />
+                {(() => {
+                  const last = lastAnswer(q.id)
+                  if (!last) return <p className="mt-1 text-[10px] text-slate-400">Pas encore de reponse du GraphRAG : cochez la question puis lancez un test ou une evaluation.</p>
+                  const sc = last.score
+                  return (
+                    <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-1.5">
+                      <p className="text-[10px] text-slate-500">Reponse du GraphRAG ({last.origine})</p>
+                      {sc.erreur ? <p className="text-red-700">{sc.erreur}</p> : (
+                        <>
+                          <p className={`whitespace-pre-wrap ${sc.insuffisant ? 'text-amber-700' : 'text-slate-700'}`}>{sc.reponse}</p>
+                          <p className="mt-1 text-[10px] text-slate-500">
+                            {sc.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
+                            {sc.reference_disponible
+                              ? <>lexical {sc.lexical ?? '—'} · semantique {sc.semantique ?? '—'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
+                              : <>sans reference : redigez la reponse attendue ci-dessus, ou copiez celle-ci pour l&apos;amender</>}
+                          </p>
+                          {!!sc.reponse && (
+                            <button onClick={() => patchQuestion(q.id, { reponse_attendue: sc.reponse ?? '' })}
+                              className="mt-1 rounded border border-slate-300 px-2 py-0.5 text-[10px]">Copier comme reference</button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                })()}
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => setQuestions((qs) => [...qs, { id: `q${qs.length + 1}`, question: '', reponse_attendue: '', verbatims: [] }])}
+              className="rounded border border-slate-300 px-2 py-1 text-xs">+ question</button>
+            <button onClick={saveQuestions} disabled={savingQuestions || !questions.length}
+              className="flex-1 rounded border border-slate-900 px-2 py-1 text-xs disabled:opacity-40">
+              {savingQuestions ? 'Enregistrement…' : 'Enregistrer le jeu de questions'}
+            </button>
+          </div>
+          {questionsRevision && <p className="mt-1 text-[10px] text-slate-400">revision {questionsRevision}</p>}
+        </section>
+      </aside>
+    </div>
+  )
+}

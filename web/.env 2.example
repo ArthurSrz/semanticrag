@@ -1,0 +1,17 @@
+# Copier en .env.local (gitignore). Les variables NEXT_PUBLIC_* sont exposees au navigateur.
+
+# API SemanticRag (Flask) : graphe, chunks, requetes
+NEXT_PUBLIC_RECONCILIATION_API_URL=https://api-production-2979.up.railway.app
+GRAPHRAG_API_URL=https://api-production-2979.up.railway.app
+
+# Editeur d'ontologie : stockage des ontologies, questions et evaluations via l'API
+ONTOLOGY_API_URL=https://api-production-2979.up.railway.app
+ONTOLOGY_ADMIN_KEY=                      # meme valeur que ADMIN_API_KEY cote API ; jamais exposee au navigateur
+
+# Corpus affiche (genre des noeuds BOOK). Vide = tous les genres.
+NEXT_PUBLIC_CORPUS_GENRE=Ecoscience
+
+# Marque de l'instance
+NEXT_PUBLIC_APP_TITLE=SemanticRag
+NEXT_PUBLIC_APP_SUBTITLE=
+NEXT_PUBLIC_APP_DESCRIPTION=

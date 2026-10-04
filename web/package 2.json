@@ -1,0 +1,39 @@
+{
+  "name": "semanticrag-web",
+  "version": "1.0.0",
+  "description": "Interface SemanticRag : éditeur d'ontologie et explorateur du graphe de connaissances",
+  "author": "Arthur Sarazin",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@heroicons/react": "^2.2.0",
+    "@types/d3": "7.4.1",
+    "@types/diff-match-patch": "^1.0.36",
+    "@types/node": "20.8.0",
+    "@types/react": "18.2.31",
+    "@types/react-dom": "18.2.14",
+    "@types/three": "^0.181.0",
+    "@types/xmldom": "0.1.31",
+    "3d-force-graph": "^1.79.0",
+    "autoprefixer": "10.4.16",
+    "d3": "7.8.5",
+    "diff-match-patch": "^1.0.5",
+    "next": "16.0.7",
+    "postcss": "8.4.31",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "tailwindcss": "3.3.5",
+    "three": "^0.181.0",
+    "typescript": "5.2.2",
+    "xmldom": "0.6.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "eslint-config-next": "16.0.7"
+  }
+}

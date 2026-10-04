@@ -1,0 +1,368 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --srag-dark: #0a0a0a;
+  --srag-light: #f5f5f5;
+  --srag-accent: #7dd3fc;
+  --srag-secondary: #2a2a2a;
+  --srag-muted: #666666;
+  --srag-dark-hover: #1a1a1a;
+  --srag-light-muted: #a0a0a0;
+  --srag-border: #333333;
+  --srag-focus: rgba(125, 211, 252, 0.4);
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+body {
+  color: var(--srag-light);
+  background: var(--srag-dark);
+}
+
+/* Focus states - T003 */
+*:focus-visible {
+  outline: 2px solid var(--srag-light);
+  outline-offset: 2px;
+}
+
+/* Scrollbar styling - T004 */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--srag-dark);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--srag-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--srag-muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  html {
+    color-scheme: dark;
+  }
+}
+
+.srag-fade-in {
+  animation: fadeIn 1s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.srag-pulse {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: .5;
+  }
+}
+
+/* Blue to white glow animation for processing states */
+@keyframes blueWhiteGlow {
+  0%, 100% {
+    color: #3b82f6; /* blue-500 */
+    text-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+  }
+  50% {
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.8), 0 0 20px rgba(59, 130, 246, 0.4);
+  }
+}
+
+.animate-blue-white-glow {
+  animation: blueWhiteGlow 1.5s ease-in-out infinite;
+}
+
+/* Spinner glow animation */
+@keyframes spinnerBlueWhiteGlow {
+  0%, 100% {
+    color: #3b82f6;
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.8));
+  }
+  50% {
+    color: #ffffff;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 12px rgba(59, 130, 246, 0.5));
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spinner-glow {
+  animation: spinnerBlueWhiteGlow 1.5s ease-in-out infinite, spin 1s linear infinite;
+}
+
+/* Processing button pulse - white to vivid blue */
+@keyframes pulseBrightness {
+  0%, 100% {
+    background-color: #f5f5f5;
+    color: #0a0a0a;
+    box-shadow: 0 0 5px rgba(59, 130, 246, 0.3);
+  }
+  50% {
+    background-color: #3b82f6;
+    color: #ffffff;
+    box-shadow: 0 0 25px rgba(59, 130, 246, 0.8), 0 0 50px rgba(59, 130, 246, 0.4);
+  }
+}
+
+.animate-blue-white-glow {
+  animation: blueWhiteGlow 1.5s ease-in-out infinite;
+}
+
+/* Spinner glow animation */
+@keyframes spinnerBlueWhiteGlow {
+  0%, 100% {
+    color: #3b82f6;
+    filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.8));
+  }
+  50% {
+    color: #ffffff;
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 12px rgba(59, 130, 246, 0.5));
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spinner-glow {
+  animation: spinnerBlueWhiteGlow 1.5s ease-in-out infinite, spin 1s linear infinite;
+}
+
+/* ===== Phase 2: Foundational Utility Classes ===== */
+
+/* T005: Button styling utility classes */
+.srag-btn-primary {
+  @apply px-4 py-2 border border-srag-light text-srag-light
+    hover:bg-srag-light hover:text-srag-dark transition-colors rounded-srag-sm;
+}
+
+.srag-btn-secondary {
+  @apply px-4 py-2 bg-srag-secondary border border-srag-border
+    text-srag-light hover:border-srag-light-muted transition-colors rounded-srag-sm;
+}
+
+.srag-btn-ghost {
+  @apply px-4 py-2 text-srag-light-muted hover:text-srag-light transition-colors;
+}
+
+/* T006: Input field styling utility classes */
+.srag-input {
+  @apply w-full px-3 py-2 bg-srag-secondary border border-srag-border
+    text-srag-light placeholder-srag-muted rounded-srag-sm
+    focus:border-srag-light focus:ring-1 focus:ring-srag-light/40;
+}
+
+/* T007: Panel/card styling utility classes */
+.srag-panel {
+  @apply bg-srag-secondary border border-srag-border rounded-srag-md p-4 shadow-srag-md;
+}
+
+.srag-panel-title {
+  @apply text-h2 text-srag-light mb-4;
+}
+
+/* T008: Modal styling utility classes */
+.srag-modal-overlay {
+  @apply fixed inset-0 bg-black/80 z-50;
+}
+
+.srag-modal {
+  @apply bg-srag-secondary border border-srag-border
+    rounded-srag-lg shadow-srag-lg p-6;
+}
+
+.srag-modal-title {
+  @apply text-h2 text-srag-light mb-4;
+}
+
+/* ===== Phase 8: Mobile Responsiveness (Constitution Principle VIII) ===== */
+
+/* T048: Responsive typography - minimum 16px body text on mobile */
+html {
+  font-size: 16px; /* Base size - never smaller on mobile */
+}
+
+@media (max-width: 767px) {
+  /* Mobile-first adjustments */
+  html {
+    font-size: 16px; /* Enforce minimum */
+    -webkit-text-size-adjust: 100%; /* Prevent iOS text inflation */
+  }
+
+  /* Responsive display text */
+  .text-display {
+    font-size: 1.75rem !important;
+  }
+
+  .text-h1 {
+    font-size: 1.5rem !important;
+  }
+
+  .text-h2 {
+    font-size: 1.25rem !important;
+  }
+
+  .text-h3 {
+    font-size: 1.125rem !important;
+  }
+}
+
+/* T046: Touch-friendly targets - minimum 44x44px */
+.touch-target {
+  @apply min-w-touch min-h-touch;
+}
+
+/* Mobile-friendly button sizes */
+@media (max-width: 767px) {
+  .srag-btn-primary,
+  .srag-btn-secondary,
+  .srag-btn-ghost {
+    @apply min-h-touch px-4 py-3;
+  }
+
+  /* Larger tap targets for mobile */
+  button,
+  [role="button"],
+  a {
+    min-height: 44px;
+  }
+
+  /* Input fields need comfortable height on mobile */
+  .srag-input,
+  input,
+  select {
+    min-height: 44px;
+    font-size: 16px; /* Prevents iOS zoom on focus */
+  }
+}
+
+/* Mobile-friendly panels */
+@media (max-width: 767px) {
+  .srag-panel {
+    @apply p-3 rounded-srag-sm;
+    max-width: calc(100vw - 2rem);
+  }
+
+  .srag-modal {
+    @apply p-4 m-4 max-h-[90vh] overflow-y-auto;
+    width: calc(100vw - 2rem);
+  }
+}
+
+/* Tablet adjustments */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .srag-panel {
+    max-width: 90vw;
+  }
+}
+
+/* Mobile navigation - hamburger menu styles */
+.mobile-nav-toggle {
+  @apply md:hidden flex items-center justify-center w-touch h-touch;
+}
+
+.mobile-nav-menu {
+  @apply fixed inset-0 bg-srag-dark/95 z-50 flex flex-col p-6;
+  transform: translateX(-100%);
+  transition: transform 0.3s ease-in-out;
+}
+
+.mobile-nav-menu.open {
+  transform: translateX(0);
+}
+
+.mobile-nav-item {
+  @apply py-4 text-lg text-srag-light border-b border-srag-border;
+}
+
+/* Hide on mobile, show on desktop */
+.desktop-only {
+  @apply hidden md:block;
+}
+
+/* Hide on desktop, show on mobile */
+.mobile-only {
+  @apply block md:hidden;
+}
+
+/* Responsive flex layouts */
+.responsive-row {
+  @apply flex flex-col md:flex-row gap-2;
+}
+
+.responsive-search {
+  @apply flex flex-col md:flex-row gap-2 w-full;
+}
+
+/* Mobile-friendly answer panel positioning */
+@media (max-width: 767px) {
+  .answer-panel-mobile {
+    @apply fixed inset-x-0 bottom-0 left-0 right-0 w-full max-w-none;
+    max-height: 50vh;
+    border-radius: 1rem 1rem 0 0;
+  }
+}
+
+/* Swipe-dismissible panel */
+.swipe-panel {
+  touch-action: pan-y;
+}
+
+/* Safe area insets for notched devices */
+@supports (padding: max(0px)) {
+  .safe-area-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .safe-area-top {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+}

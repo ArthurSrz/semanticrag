@@ -1,0 +1,26 @@
+# Secrets : jamais versionnes
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+api/ontology/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.vercel/
+
+# Donnees du corpus : fournies par l'Enssib, hors depot (documents sous droits, entretiens)
+corpus/data/*
+!corpus/data/.gitkeep
+!corpus/data/manifest_mapping.csv
+!corpus/data/manifest_overrides.csv
+
+# Systeme
+.DS_Store
