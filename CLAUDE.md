@@ -1,4 +1,4 @@
-# SemanticRag — repères pour le développement
+# SemanticRag : repères pour le développement
 
 Monorepo : `api/` (Flask + nano-graphrag forké, Python 3.11), `web/` (Next.js 16), `corpus/` (scripts et
 ontologie), `docs/`. Lire `README.md` puis `docs/architecture.md` avant de modifier.

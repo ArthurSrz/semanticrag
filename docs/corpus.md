@@ -14,7 +14,7 @@ corpus/data/
   graph/<slug>/                                  sorties nano-graphrag par document (généré)
 ```
 
-## 1. Appariement manifeste ↔ fichiers — `scripts/match_manifest.py`
+## 1. Appariement manifeste ↔ fichiers : `scripts/match_manifest.py`
 
 Le manifeste n'a pas de colonne « nom de fichier ». Le script apparie titre + URL + mots communs
 (normalisation NFKD, `SequenceMatcher`) et produit `manifest_mapping.csv` avec un statut `auto | manuel |
@@ -23,14 +23,14 @@ commentaire`). Attention aux chemins macOS en NFD : le script normalise en NFC.
 
 État au 4 octobre : 40 lignes ↔ 54 fichiers uniques, 14 orphelins, 5 lignes sans fichier, 5 doublons md5.
 
-## 2. Conversion en texte — `scripts/convert_corpus.py`
+## 2. Conversion en texte : `scripts/convert_corpus.py`
 
 docx (python-docx), odt (odfpy), pdf (PyMuPDF). Nettoyage : tables des matières, lignes de points de
 conduite, folios ; garde-fou `MIN_CHARS` contre les PDF sans couche texte (à passer par OCR). Produit
 `corpus_txt/documents/L<ligne>_<slug>.txt`, `corpus_txt/entretiens/…` et `ingestion_manifest.csv` (titre,
 institution, date, nature, origine, mots-clés) qui alimentera les propriétés des nœuds documents.
 
-## 3. Ingestion — `scripts/ingest.py`
+## 3. Ingestion : `scripts/ingest.py`
 
 ```bash
 api/.venv/bin/python corpus/scripts/ingest.py --only entretien_n2
@@ -42,7 +42,7 @@ Applique l'ontologie, lance `GraphRAG.ainsert` par document dans `corpus/data/gr
 `reset_clients()` est appelé entre deux, sinon « Event loop is closed ». Budget : 90 à 200 requêtes par
 document, soit 5 à 8 documents par jour sur le quota Albert ; au-delà, repli OpenRouter.
 
-## 4. Synchronisation — `scripts/sync.py`
+## 4. Synchronisation : `scripts/sync.py`
 
 Chunks d'abord (`cli/sync_to_railway.py` → `/admin/upload-book-data`), graphe ensuite
 (`cli/sync_to_neo4j.py --genre Ecoscience --namespace-entities Ecoscience --ontology … --metadata …`).

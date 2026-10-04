@@ -1,5 +1,26 @@
 # Déploiement et passation
 
+## Liens directs
+
+| Élément | URL |
+|---|---|
+| Dépôt GitHub (privé) | https://github.com/ArthurSrz/semanticrag |
+| CI GitHub Actions | https://github.com/ArthurSrz/semanticrag/actions |
+| Interface (Vercel) | https://semanticrag.vercel.app |
+| Éditeur d'ontologie | https://semanticrag.vercel.app/ontologie |
+| Projet Vercel (tableau de bord) | https://vercel.com/arthursrzs-projects/semanticrag |
+| API : état | https://api-production-2979.up.railway.app/health |
+| API : documents du corpus | https://api-production-2979.up.railway.app/books?genre=Ecoscience |
+| API : ontologies | https://api-production-2979.up.railway.app/api/ontology |
+| API : questions de recherche | https://api-production-2979.up.railway.app/api/ontology/questions |
+| API : évaluations de la v1.2 | https://api-production-2979.up.railway.app/api/ontology/1.2/evaluations |
+| Projet Railway (tableau de bord) | https://railway.com/project/3ddbadf7-4c38-430a-990e-a4fe87ae9d7c |
+| Service Railway `api` | https://railway.com/project/3ddbadf7-4c38-430a-990e-a4fe87ae9d7c/service/1a4770c9-349b-4fbd-bc9e-059fc07485de |
+| Service Railway `neo4j` | https://railway.com/project/3ddbadf7-4c38-430a-990e-a4fe87ae9d7c/service/1e3417bc-c2c3-4bff-8aca-ab77fb2ba6aa |
+| Albert (API Etalab) | https://albert.api.etalab.gouv.fr |
+| OpenRouter (repli) | https://openrouter.ai |
+| nano-graphrag (projet d'origine du pipeline) | https://github.com/gusye1234/nano-graphrag |
+
 ## Pile de production (Railway, projet `semanticrag`)
 
 | Service | Image / source | Volume | Notes |

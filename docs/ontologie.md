@@ -35,8 +35,8 @@ a_une_opinion_sur, cite_ou_ecrit, porte_sur, influence, a_pour_type.
 `apply_ontology()` réécrit les prompts de nano-graphrag : liste fermée de classes, liste fermée de prédicats
 avec domaine/codomaine, exemples en français sur le domaine. La sortie est analysée par `parse_extraction()`
 qui compte ce qui déborde. Sur le corpus, la dérive observée est nulle (aucune classe ni prédicat inventés) ;
-les écarts restants sont des **violations de domaine** — par exemple un Acteur qui *agit sur* un Objet alors que
-`agit_sur` est réservé aux Activités — et ce sont précisément les points que l'équipe doit arbitrer.
+les écarts restants sont des **violations de domaine**, par exemple un Acteur qui *agit sur* un Objet alors que
+`agit_sur` est réservé aux Activités. Ce sont précisément les points que l'équipe doit arbitrer.
 
 ## L'éditeur (`web/src/components/OntologyEditor.tsx`)
 
@@ -97,7 +97,7 @@ Coût : un passage sans question ≈ 1 min et 2 requêtes ; avec questions ≈ 3
 
 - `insuf.` : à chaque passage, le GraphRAG a répondu ne pas avoir de matière.
 - `sans ref.` : il a répondu, mais aucune réponse attendue n'est rédigée.
-- `—` : la question n'a été incluse dans aucun passage de cette révision.
+- `·` : la question n'a été incluse dans aucun passage de cette révision.
 - `0.31 / 0.78` : lexical / sémantique quand une référence existe.
 
 Le choix de l'extrait pèse autant que l'ontologie : un chunk sur la segmentation d'images ne permet pas de

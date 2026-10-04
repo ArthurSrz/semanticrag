@@ -972,7 +972,7 @@ export default function OntologyEditor({
                             <p className="mt-1 text-slate-500">
                               {pq.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
                               {pq.reference_disponible
-                                ? <>lexical {pq.lexical ?? '—'} · semantique {pq.semantique ?? '—'} · verbatims : {pq.verbatims_dans_passage}/{pq.verbatims_attendus} dans le passage, {pq.verbatims_dans_reponse}/{pq.verbatims_attendus} dans la reponse</>
+                                ? <>lexical {pq.lexical ?? '·'} · semantique {pq.semantique ?? '·'} · verbatims : {pq.verbatims_dans_passage}/{pq.verbatims_attendus} dans le passage, {pq.verbatims_dans_reponse}/{pq.verbatims_attendus} dans la reponse</>
                                 : <>pas de reference redigee</>}
                             </p>
                             {q && pq.reponse && (
@@ -1098,8 +1098,8 @@ export default function OntologyEditor({
                     <td>{Math.round(a.taux_conformite * 100)} %</td><td>{a.entites_moy}</td><td>{a.relations_moy}</td>
                     <td title={Object.entries(a.violations_par_relation).map(([k, v]) => `${k}: ${v}`).join(', ')}>{a.violations_moy}</td>
                     <td>{(a.kgCO2eq_moy * 1000).toFixed(2)}</td>
-                    <td>{a.questions_lexical_moy ?? '—'}</td><td>{a.questions_semantique_moy ?? '—'}</td>
-                    <td>{a.questions_taux_insuffisant == null ? '—' : `${Math.round(a.questions_taux_insuffisant * 100)} %`}</td>
+                    <td>{a.questions_lexical_moy ?? '·'}</td><td>{a.questions_semantique_moy ?? '·'}</td>
+                    <td>{a.questions_taux_insuffisant == null ? '·' : `${Math.round(a.questions_taux_insuffisant * 100)} %`}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1116,7 +1116,7 @@ export default function OntologyEditor({
                     {evaluations.map((a) => {
                       const s = a.questions?.[q.id]
                       return <td key={a.revision} title={s ? `${s.runs} passage(s), verbatims ${s.verbatims_reponse_moy}/${q.verbatims.length}` : ''}>
-                        {!s ? '—' : s.lexical_moy == null ? (s.taux_insuffisant >= 1 ? 'insuf.' : 'sans ref.') : `${s.lexical_moy} / ${s.semantique_moy ?? '—'}`}
+                        {!s ? '·' : s.lexical_moy == null ? (s.taux_insuffisant >= 1 ? 'insuf.' : 'sans ref.') : `${s.lexical_moy} / ${s.semantique_moy ?? '·'}`}
                       </td>
                     })}
                   </tr>
@@ -1234,7 +1234,7 @@ export default function OntologyEditor({
                           <p className="mt-1 text-[10px] text-slate-500">
                             {sc.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
                             {sc.reference_disponible
-                              ? <>lexical {sc.lexical ?? '—'} · semantique {sc.semantique ?? '—'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
+                              ? <>lexical {sc.lexical ?? '·'} · semantique {sc.semantique ?? '·'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
                               : <>sans reference : redigez la reponse attendue ci-dessus, ou copiez celle-ci pour l&apos;amender</>}
                           </p>
                           {!!sc.reponse && (
