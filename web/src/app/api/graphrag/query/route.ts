@@ -39,24 +39,9 @@ export async function POST(request: NextRequest) {
         })
       }
     } catch (railwayError) {
-      console.warn('Railway API unavailable, using mock response:', railwayError)
+      // Pas de reponse simulee : une API injoignable est une erreur a montrer.
+      return NextResponse.json({ error: `API GraphRAG injoignable : ${String(railwayError)}` }, { status: 504 })
     }
-
-    // Fallback to mock response if Railway API is unavailable
-    const mockResponse = `Voici une réponse simulée pour la question "${query}" sur le livre "${book_id}".
-
-L'analyse littéraire révèle des thèmes profonds et des connexions complexes entre les personnages. Cette œuvre explore les relations humaines et les transformations psychologiques des protagonistes.
-
-(Note: Cette réponse est simulée car l'API GraphRAG n'est pas disponible pour le moment)`
-
-    return NextResponse.json({
-      answer: mockResponse,
-      book_id,
-      query,
-      timestamp: new Date().toISOString(),
-      source: 'mock'
-    })
-
   } catch (error) {
     console.error('Error querying GraphRAG:', error)
 

@@ -22,6 +22,7 @@ Selection par variables d'environnement :
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from typing import Callable
@@ -39,6 +40,7 @@ ALBERT_EMBEDDING_DIM = 1024
 ALBERT_EMBEDDING_MAX_TOKENS = 8192
 
 _clients: dict[str, AsyncOpenAI] = {}
+_client_loops: dict[str, int] = {}
 
 # Registre carbone. Albert renvoie dans `usage.impacts` l'energie et les
 # emissions de chaque requete ; nano-graphrag ne conserve que le texte. On
@@ -80,6 +82,7 @@ def reset_clients() -> None:
     des le deuxieme document. A appeler avant chaque nouvelle boucle.
     """
     _clients.clear()
+    _client_loops.clear()
 
 
 def _provider() -> str:
@@ -89,8 +92,17 @@ def _provider() -> str:
 def _client(provider: str | None = None) -> AsyncOpenAI:
     """Client partage par fournisseur, instancie a la demande."""
     provider = provider or _provider()
-    if provider in _clients:
-        return _clients[provider]
+    # Un client est lie a la boucle asyncio qui l'a cree : l'API Flask ouvre
+    # une boucle par requete, on recree donc le client des que la boucle change
+    # (sinon « Event loop is closed »).
+    try:
+        loop_key = id(asyncio.get_running_loop())
+    except RuntimeError:
+        loop_key = 0
+    cached = _clients.get(provider)
+    if cached is not None and _client_loops.get(provider) == loop_key:
+        return cached
+    _clients.pop(provider, None)
 
     if provider == "albert":
         key = os.environ.get("ALBERT_API_KEY")
@@ -118,6 +130,7 @@ def _client(provider: str | None = None) -> AsyncOpenAI:
         raise ValueError(f"fournisseur LLM inconnu : {provider}")
 
     _clients[provider] = client
+    _client_loops[provider] = loop_key
     return client
 
 

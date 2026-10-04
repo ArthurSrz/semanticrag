@@ -518,117 +518,10 @@ class GraphRAGDebugInterceptor:
 # Create global debug interceptor instance
 debug_interceptor = GraphRAGDebugInterceptor()
 
-def create_simulated_debug_info(processing_time_s: float = 2.0) -> Dict[str, Any]:
-    """
-    Créer des données de debug simulées pour l'animation
-    Basé sur les patterns typiques observés dans les logs GraphRAG
-    """
-    # Simuler des entités typiques trouvées dans les livres
-    simulated_entities = [
-        {"id": "Gary", "name": "Gary", "type": "PERSON", "rank": 1, "score": 0.95},
-        {"id": "Société", "name": "Société", "type": "CONCEPT", "rank": 2, "score": 0.90},
-        {"id": "Racisme", "name": "Racisme", "type": "CONCEPT", "rank": 3, "score": 0.85},
-        {"id": "Amérique", "name": "Amérique", "type": "LOCATION", "rank": 4, "score": 0.80},
-        {"id": "France", "name": "France", "type": "LOCATION", "rank": 5, "score": 0.75},
-        {"id": "Guerre", "name": "Guerre", "type": "EVENT", "rank": 6, "score": 0.70},
-        {"id": "Civilisation", "name": "Civilisation", "type": "CONCEPT", "rank": 7, "score": 0.65},
-        {"id": "Humanité", "name": "Humanité", "type": "CONCEPT", "rank": 8, "score": 0.60},
-        {"id": "Écrivain", "name": "Écrivain", "type": "PERSON", "rank": 9, "score": 0.55},
-        {"id": "Littérature", "name": "Littérature", "type": "CONCEPT", "rank": 10, "score": 0.50},
-        {"id": "Politique", "name": "Politique", "type": "CONCEPT", "rank": 11, "score": 0.45},
-        {"id": "Histoire", "name": "Histoire", "type": "CONCEPT", "rank": 12, "score": 0.40},
-        {"id": "Culture", "name": "Culture", "type": "CONCEPT", "rank": 13, "score": 0.35},
-        {"id": "Philosophie", "name": "Philosophie", "type": "CONCEPT", "rank": 14, "score": 0.30},
-        {"id": "Morale", "name": "Morale", "type": "CONCEPT", "rank": 15, "score": 0.25},
-        {"id": "Justice", "name": "Justice", "type": "CONCEPT", "rank": 16, "score": 0.20},
-        {"id": "Liberté", "name": "Liberté", "type": "CONCEPT", "rank": 17, "score": 0.18},
-        {"id": "Vérité", "name": "Vérité", "type": "CONCEPT", "rank": 18, "score": 0.15},
-        {"id": "Europe", "name": "Europe", "type": "LOCATION", "rank": 19, "score": 0.12},
-        {"id": "Monde", "name": "Monde", "type": "CONCEPT", "rank": 20, "score": 0.10}
-    ]
-
-    # Simuler des communautés
-    simulated_communities = [
-        {"id": "1", "title": "Critique sociale et racisme", "relevance": 0.9},
-        {"id": "2", "title": "Géopolitique et civilisations", "relevance": 0.8},
-        {"id": "3", "title": "Littérature et société", "relevance": 0.7},
-        {"id": "4", "title": "Histoire et politique", "relevance": 0.6},
-        {"id": "5", "title": "Philosophie morale", "relevance": 0.5}
-    ]
-
-    # Simuler des relations
-    simulated_relationships = [
-        {"source": "Gary", "target": "Société", "description": "Critique de la société"},
-        {"source": "Racisme", "target": "Amérique", "description": "Racisme en Amérique"},
-        {"source": "Gary", "target": "Littérature", "description": "Auteur et son œuvre"},
-        {"source": "Guerre", "target": "Civilisation", "description": "Impact de la guerre"},
-        {"source": "France", "target": "Europe", "description": "Contexte géographique"}
-    ]
-
-    processing_time_ms = processing_time_s * 1000
-
-    return {
-        "processing_phases": {
-            "entity_selection": {
-                "entities": simulated_entities,
-                "duration_ms": int(processing_time_ms * 0.2),
-                "phase": "explosion",
-                "real_count": len(simulated_entities)
-            },
-            "community_analysis": {
-                "communities": simulated_communities,
-                "duration_ms": int(processing_time_ms * 0.4),
-                "phase": "filtering",
-                "real_count": len(simulated_communities)
-            },
-            "relationship_mapping": {
-                "relationships": simulated_relationships,
-                "duration_ms": int(processing_time_ms * 0.3),
-                "phase": "synthesis",
-                "real_count": len(simulated_relationships)
-            },
-            "text_synthesis": {
-                "sources": [
-                    {"id": "sim_source_1", "content": "Extracted text chunk 1...", "relevance": 0.9},
-                    {"id": "sim_source_2", "content": "Extracted text chunk 2...", "relevance": 0.8},
-                    {"id": "sim_source_3", "content": "Extracted text chunk 3...", "relevance": 0.7}
-                ],
-                "duration_ms": int(processing_time_ms * 0.1),
-                "phase": "crystallization"
-            }
-        },
-        "context_stats": {
-            "total_time_ms": processing_time_ms,
-            "mode": "local",
-            "prompt_length": 1500  # Simulé
-        },
-        "animation_timeline": [
-            {
-                "phase": "explosion",
-                "duration": 2000,
-                "description": f"Analyzing {len(simulated_entities)} entities and {len(simulated_communities)} communities",
-                "entity_count": len(simulated_entities),
-                "community_count": len(simulated_communities)
-            },
-            {
-                "phase": "filtering",
-                "duration": 3000,
-                "description": f"Selected {len(simulated_communities)} relevant communities",
-                "community_count": len(simulated_communities)
-            },
-            {
-                "phase": "synthesis",
-                "duration": 2000,
-                "description": f"Mapped {len(simulated_relationships)} relationships",
-                "relationship_count": len(simulated_relationships)
-            },
-            {
-                "phase": "crystallization",
-                "duration": 1000,
-                "description": "Generating contextual answer"
-            }
-        ]
-    }
+def _empty_debug_info() -> Dict[str, Any]:
+    """Aucune entite capturee : on ne fabrique rien, l'interface n'anime rien."""
+    return {'processing_phases': {'entity_selection': {'entities': []}, 'community_selection': {'communities': []}},
+            'text_sources': []}
 
 def clean_quotes(text):
     """Remove quotes from entity names and clean text"""
@@ -1558,6 +1451,9 @@ def query_reconciled():
                 'book_id': book_id or "entretien_n2_anonymise"
             }
 
+        if graphrag_data.get('source') == 'error':
+            return jsonify({'success': False, 'query': query, 'error': graphrag_data['answer'], 'mode': mode}), 502
+
         result = {
             'success': True,
             'query': query,
@@ -1602,7 +1498,7 @@ def query_reconciled():
             # Si pas de données capturées par l'intercepteur, créer des données simulées basées sur les logs
             if not debug_info.get('processing_phases', {}).get('entity_selection', {}).get('entities'):
                 # Créer des entités factices basées sur les logs nano-graphrag "Using X entites..."
-                debug_info = create_simulated_debug_info(graphrag_data.get('processing_time', 2.0))
+                debug_info = _empty_debug_info()
 
             result['debug_info'] = debug_info
 
@@ -1621,7 +1517,7 @@ def query_reconciled():
         except Exception as e:
             logger.warning(f"Debug info not available: {e}")
             # Créer des données simulées basées sur les logs "Using X entites..."
-            result['debug_info'] = create_simulated_debug_info(graphrag_data.get('processing_time', 2.0))
+            result['debug_info'] = _empty_debug_info()
             result['selected_nodes'] = []
             result['selected_relationships'] = []
 
