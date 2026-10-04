@@ -1,0 +1,22 @@
+ligne_xlsx,fichier,confiance,commentaire
+9,politique_donnees_logiciels_avec_annexe.pdf,sure,Politique Pasteur donnees + codes logiciels
+11,DipSO_Bilan_2025.pdf,incertaine,DipSO INRAE - a confirmer avec l'Enssib
+12,Corpus Archives/2024-05-24_Archivage_donnees (1).pdf,sure,Atelier de la donnee - archivage long terme
+15,Corpus Archives/Whitepaper AbD_en.pdf,sure,AbD = Archiving by Design
+21,Ecoresponsabilité - Imagerie/ANAP-Référentiel-imagerie ecoresponsabilité.pdf,sure,Referentiel ANAP imagerie - leve la collision avec L44
+23,Ecoresponsabilité - Imagerie/Livret blanc - version web 10 dec 2021_ecoresponsabilité radiologie.pdf,incertaine,Green Radiology - livret blanc SFR a confirmer
+24,Empreinte carbone - Projet de recherche/Bouhouch 2023 Rapport OFB_PRINT.pdf,sure,Rapport OFB impact carbone recherche
+27,Ethique/Ethique environnementale et recherche/_Schema_Directeur_DDRS_CNRS.pdf,sure,Schema directeur DDRS CNRS
+28,Ethique/Ethique_deontologie_IS.pdf,sure,IS = Integrite Scientifique
+30,Ethique/Guide pratique_éthique de la recherche_2026.pdf,sure,Guide pratique recherche ethique et responsable
+33,Ethique/Ethique numérique en santé/JFR 2025_Outils Méthodologiques - Melissa Vincent.pdf,sure,JFR 2025 outils methodologiques imagerie
+34,Ethique/Ethique numérique en santé/masante2022_rapport_virage_numerique.pdf,sure,Rapport virage numerique Ma Sante 2022
+35,Ethique/Ethique numérique en santé/sensibilisation-gp-ethique-numerique-sante-fev-2025.pdf,sure,gp = grand public
+39,Dossier Documentaire _BigData_202110.pdf,sure,Dossier documentaire EHESP BigData sante
+44,referentiel.pdf,incertaine,Referentiel de connaissances numerique eco-responsable - leve la collision avec L21
+46,Usage-et-gouvernance-des-données_octobre2019 (1).pdf,sure,HAL 2019 - leve la collision avec L17
+5,,absent,Page d'actualite INSERM - pas de fichier dans le corpus
+16,,absent,These de doctorat - dossier Donnees secondaires en sante vide
+17,,absent,Usage secondaire des donnees de sante - pas de fichier
+31,,absent,Doublon de la ligne 32 (meme titre) - ligne manifeste redondante
+38,,absent,Universite Paris Saclay - pas de fichier identifie

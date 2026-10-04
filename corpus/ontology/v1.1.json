@@ -1,0 +1,128 @@
+{
+  "version": "1.1",
+  "parent": null,
+  "status": "stable",
+  "label": "Ontologie Enssib v1.1",
+  "source": "Seance de cadrage du 21 septembre 2026 (Larroche, Guyon, Davat, Jacquemin) - schema Ontologie v1.1.pptx",
+  "note": "Modele de haut niveau, plus conceptuel qu'un graphe d'instances. Un Acteur est indifferemment une personne, un groupe, une organisation ou une plateforme (posture acteur-reseau).",
+  "classes": [
+    {
+      "name": "Acteur",
+      "description": "Entite distinguable qui agit, s'exprime ou produit. Personne, groupe de personnes, organisation ou plateforme (ex. Recherche Data Gouv).",
+      "properties": [
+        {"name": "nom", "type": "texte", "source": "extraction"},
+        {"name": "type_acteur", "type": "enum", "valeurs": ["personne", "groupe", "organisation", "plateforme"], "source": "extraction"},
+        {"name": "affiliation", "type": "texte", "source": "extraction"},
+        {"name": "communaute", "type": "enum", "valeurs": ["science ouverte", "numerique ecoresponsable", "indetermine"], "source": "extraction", "note": "Sert a l'analyse des zones de passation entre les deux communautes."},
+        {"name": "est_interviewe", "type": "booleen", "source": "manifeste", "note": "Distingue celui qui donne une opinion de celui qui n'apparait que dans un document institutionnel (prescrit vs effectif)."}
+      ]
+    },
+    {
+      "name": "Activite",
+      "description": "Ce qu'un acteur realise. Recouvre ce qu'on appellerait ailleurs un projet ou une initiative (arbitrage du 21/09 : pas de classe Projet distincte).",
+      "properties": [
+        {"name": "libelle", "type": "texte", "source": "extraction"},
+        {"name": "est_prescrite", "type": "enum", "valeurs": ["institutionnelle", "initiative propre", "indetermine"], "source": "extraction", "note": "Porte la question prescrit / effectif."}
+      ]
+    },
+    {
+      "name": "Objet",
+      "description": "Ce qui est modifie par une activite ou fait l'objet d'un discours. Renvoie au champ de l'ecoresponsabilite et de la science ouverte (impact carbone, ecoconception, plan de gestion de donnees...).",
+      "properties": [
+        {"name": "libelle", "type": "texte", "source": "extraction"},
+        {"name": "descripteur", "type": "reference", "cible": "Thesaurus", "source": "alignement", "note": "La relation a_pour_type pointe vers l'identifiant du descripteur, pas vers le thesaurus."}
+      ]
+    },
+    {
+      "name": "Document",
+      "description": "Source du corpus : transcription d'entretien ou piece de litterature grise. Entite coeur de la navigation (principe #2).",
+      "properties": [
+        {"name": "titre", "type": "texte", "source": "manifeste"},
+        {"name": "nature", "type": "enum", "valeurs": ["These de doctorat", "Transcription d'un entretien", "Document info communicationnel", "Document institutionnel de cadrage", "Support de formation", "Document produit par un groupe de travail", "Dossier documentaire", "Article de revue", "Article scientifique"], "source": "manifeste", "note": "Arbitrage du 21/09 : propriete et non noeud. Transformable en noeud ulterieurement."},
+        {"name": "origine", "type": "enum", "valeurs": ["Science ouverte", "Recherche responsable", "Science ouverte et recherche responsable", "Ecoresponsabilite"], "source": "manifeste"},
+        {"name": "statut", "type": "enum", "valeurs": ["Document en acces public", "Document en acces reserve"], "source": "manifeste"},
+        {"name": "institution", "type": "texte", "source": "manifeste"},
+        {"name": "date", "type": "date", "source": "manifeste", "note": "Fonde le critere d'anteriorite : un interviewe ne peut citer un document posterieur a son entretien."},
+        {"name": "mots_cles", "type": "liste", "source": "manifeste"}
+      ]
+    },
+    {
+      "name": "Temporalite",
+      "description": "Inscrit un discours, une activite ou un objet dans le temps. L'equipe ne veut pas de date de peremption : on date le moment ou le propos a ete tenu.",
+      "properties": [
+        {"name": "date_debut", "type": "date", "source": "extraction"},
+        {"name": "date_fin", "type": "date", "source": "extraction", "note": "Renseignee pour les plans officiels bornes (ex. plan science ouverte 2021-2024)."},
+        {"name": "precision", "type": "enum", "valeurs": ["jour", "mois", "annee", "periode"], "source": "extraction"}
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "name": "realise",
+      "inverse": "est_realise_par",
+      "domain": ["Acteur"],
+      "range": ["Activite"],
+      "exemple": "Un directeur de labo evalue l'impact carbone des activites de recherche de son labo."
+    },
+    {
+      "name": "agit_sur",
+      "inverse": "est_modifie_par",
+      "domain": ["Activite"],
+      "range": ["Objet"]
+    },
+    {
+      "name": "a_une_opinion_sur",
+      "inverse": "fait_l_objet_d_un_discours",
+      "domain": ["Acteur"],
+      "range": ["Objet"],
+      "properties": [
+        {"name": "polarite", "type": "enum", "valeurs": ["positive", "negative", "neutre"], "statut": "a_instruire"},
+        {"name": "verbatim", "type": "texte", "statut": "requis", "note": "Doit etre retrouvable dans le texte source - demande explicite d'Ambre Davat."}
+      ]
+    },
+    {
+      "name": "cite_ou_ecrit",
+      "inverse": "est_cite_ou_ecrit_par",
+      "domain": ["Acteur"],
+      "range": ["Document"],
+      "properties": [
+        {"name": "role", "type": "enum", "valeurs": ["auteur", "citant"]}
+      ]
+    },
+    {
+      "name": "porte_sur",
+      "inverse": "est_mentionne_par",
+      "domain": ["Document"],
+      "range": ["Objet"]
+    },
+    {
+      "name": "influence",
+      "inverse": "est_influence_par",
+      "domain": ["Document", "Activite"],
+      "range": ["Document", "Activite"],
+      "bidirectionnel": true,
+      "properties": [
+        {"name": "intensite", "type": "reel", "statut": "a_instruire", "note": "Pondération calculee, non resolue au 21/09. Signaux disponibles : citation explicite, recouvrement lexical, anteriorite du document."},
+        {"name": "fondement", "type": "enum", "valeurs": ["citation explicite", "reprise lexicale", "inference"], "statut": "a_instruire"}
+      ],
+      "note": "Sens d'interet prioritaire : de la communaute numerique ecoresponsable vers la communaute science ouverte. La remontee inverse (une activite de terrain influence un document institutionnel) est egalement recherchee."
+    },
+    {
+      "name": "a_pour_type",
+      "domain": ["Objet"],
+      "range": ["Thesaurus"],
+      "note": "Pointe vers l'identifiant du descripteur dans le thesaurus, pas vers le thesaurus lui-meme."
+    }
+  ],
+  "thesauri": [
+    {"name": "science ouverte", "statut": "a_identifier"},
+    {"name": "environnement et sobriete numerique", "statut": "a_identifier"}
+  ],
+  "questions_de_recherche": [
+    "Quelles sont les representations de l'ecoresponsabilite selon le type d'acteur, et comment les confronter ?",
+    "Y a-t-il influence de la communaute numerique ecoresponsable vers la communaute science ouverte, a partir de quand, et avec quelle epaisseur ?",
+    "Quels sont les noeuds intermediaires et zones de passation entre les deux communautes ?",
+    "Prescrit contre effectif : les regles institutionnelles sont-elles appliquees, detournees, ou devancees par conviction personnelle ?",
+    "Le terrain remonte-t-il vers le discours institutionnel (une activite influence un document) ?"
+  ]
+}
