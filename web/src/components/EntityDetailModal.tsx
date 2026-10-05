@@ -61,23 +61,7 @@ function extractBookDirFromName(nodeName: string): string | null {
 
   // Map of known book names to their directory names
   const bookMapping: Record<string, string> = {
-    'peau de bison': 'peau_bison_frison',
-    'la vallée sans hommes': 'vallee_sans_hommes_frison',
-    'vallée sans hommes': 'vallee_sans_hommes_frison',
-    'vallee sans hommes': 'vallee_sans_hommes_frison',
-    'la promesse de l\'aube': 'racines_ciel_gary', // This book shares content with Les Racines du Ciel (same author)
-    'promesse de l\'aube': 'racines_ciel_gary',
-    'les racines du ciel': 'racines_ciel_gary',
-    'racines du ciel': 'racines_ciel_gary',
-    'chien blanc': 'chien_blanc_gary',
-    'a rebours': 'a_rebours_huysmans',
-    'à rebours': 'a_rebours_huysmans',
-    'la maison vide': 'la_maison_vide_laurent_mauvignier',
-    'maison vide': 'la_maison_vide_laurent_mauvignier',
-    'policeman': 'policeman_decoin',
-    'le tilleul du soir': 'tilleul_soir_anglade',
-    'tilleul du soir': 'tilleul_soir_anglade',
-    'villa triste': 'villa_triste_modiano',
+    // Aucune correspondance codee en dur : l'identifiant du document vient du noeud (bookId).
   };
 
   const cleanName = nodeName.toLowerCase()
@@ -107,34 +91,7 @@ function extractBookDisplayName(nodeName: string): string {
   // Map of book directory names / IDs to proper display titles
   // Include all known variations and partial matches
   const bookTitleMapping: Record<string, string> = {
-    // Directory names
-    'peau_bison_frison': 'Peau de Bison',
-    'vallee_sans_hommes_frison': 'La Vallée Sans Hommes',
-    'racines_ciel_gary': 'Les Racines du Ciel',
-    'chien_blanc_gary': 'Chien Blanc',
-    'a_rebours_huysmans': 'À Rebours',
-    'la_maison_vide_laurent_mauvignier': 'La Maison Vide',
-    'policeman_decoin': 'Policeman',
-    'tilleul_soir_anglade': 'Le Tilleul du Soir',
-    'villa_triste_modiano': 'Villa Triste',
-    // Human-readable names (various forms)
-    'peau de bison': 'Peau de Bison',
-    'la vallée sans hommes': 'La Vallée Sans Hommes',
-    'vallée sans hommes': 'La Vallée Sans Hommes',
-    'vallee sans hommes': 'La Vallée Sans Hommes',
-    'les racines du ciel': 'Les Racines du Ciel',
-    'racines du ciel': 'Les Racines du Ciel',
-    'la promesse de l\'aube': 'La Promesse de l\'Aube',
-    'promesse de l\'aube': 'La Promesse de l\'Aube',
-    'chien blanc': 'Chien Blanc',
-    'a rebours': 'À Rebours',
-    'à rebours': 'À Rebours',
-    'la maison vide': 'La Maison Vide',
-    'maison vide': 'La Maison Vide',
-    'policeman': 'Policeman',
-    'le tilleul du soir': 'Le Tilleul du Soir',
-    'tilleul du soir': 'Le Tilleul du Soir',
-    'villa triste': 'Villa Triste',
+    // Les titres viennent des noeuds BOOK (LIVRE_<titre>), pas d'une table.
   };
 
   // Clean up the input - remove LIVRE_ prefix (case-insensitive), quotes, and trim
