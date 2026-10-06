@@ -115,13 +115,14 @@ export default function OntologyEditor({
   onLoadVersion,
 }: {
   initial: Ontology
-  versions: Array<{ version: string; label: string; status: string }>
+  versions: Array<{ version: string; label: string; status: string; parent?: string | null }>
   onLoadVersion: (version: string) => Promise<Ontology>
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const testRef = useRef<HTMLElement | null>(null)
   const evalRef = useRef<HTMLElement | null>(null)
   const questionsRef = useRef<HTMLElement | null>(null)
+  const versionsRef = useRef<HTMLElement | null>(null)
   const scrollTo = (r: React.RefObject<HTMLElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const simRef = useRef<d3.Simulation<SimClass, undefined> | null>(null)
 
@@ -132,6 +133,11 @@ export default function OntologyEditor({
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [compareWith, setCompareWith] = useState<Ontology | null>(null)
+  // Ancien enregistrement affiche a la place du dernier (null : on regarde la tete).
+  const [viewing, setViewing] = useState<Revision | null>(null)
+  // Etat de reference pour savoir si des modifications seraient perdues en changeant d'affichage.
+  const cleanRef = useRef(JSON.stringify(initial))
+  const show = (o: Ontology) => { cleanRef.current = JSON.stringify(o); setOnto(o) }
 
   // Test sur un extrait : la boucle editer -> extraire -> juger.
   const [samples, setSamples] = useState<Array<{ slug: string; titre: string; chunks: number }>>([])
@@ -153,6 +159,7 @@ export default function OntologyEditor({
   const [commitMessage, setCommitMessage] = useState('')
   const [conflict, setConflict] = useState<string | null>(null)
   const [history, setHistory] = useState<Revision[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [evaluations, setEvaluations] = useState<EvalAggregate[]>([])
   const [runs, setRuns] = useState<Array<{ revision: string; evaluated_at: string; questions?: QuestionsBlock | null }>>([])
   const [evaluating, setEvaluating] = useState(0)
@@ -201,15 +208,21 @@ export default function OntologyEditor({
     try { localStorage.setItem('semanticrag-author', v) } catch { /* idem */ }
   }
   const refreshHistory = async (version: string) => {
+    setHistoryLoading(true)
     try {
       const h = await fetch(`/api/ontology/${version}/history`, { cache: 'no-store' }).then((r) => r.json())
+      // Reponse d'une version quittee entre-temps : elle ecraserait l'historique de la version ouverte.
+      if (versionRef.current !== version) return
       setHistory(h.revisions ?? [])
+      setHistoryLoading(false)
       const ev = await fetch(`/api/ontology/${version}/evaluations`, { cache: 'no-store' }).then((r) => r.json())
+      if (versionRef.current !== version) return
       setEvaluations(ev.par_revision ?? [])
       setRuns(ev.runs ?? [])
-    } catch { setHistory([]); setEvaluations([]); setRuns([]) }
+    } catch { if (versionRef.current === version) { setHistory([]); setEvaluations([]); setRuns([]) } } finally { if (versionRef.current === version) setHistoryLoading(false) }
   }
-  useEffect(() => { refreshHistory(onto.version) }, [onto.version])
+  const versionRef = useRef(onto.version)
+  useEffect(() => { versionRef.current = onto.version; refreshHistory(onto.version) }, [onto.version])
 
   useEffect(() => {
     fetch('/api/ontology/samples').then((r) => r.json()).then((d) => {
@@ -224,6 +237,21 @@ export default function OntologyEditor({
   const issues = useMemo(() => validateOntology(onto), [onto])
   const errors = issues.filter((i) => i.severity === 'erreur')
   const readOnly = onto.status === 'stable'
+  const when = (iso: string) => {
+    const d = new Date(iso)
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('fr-FR', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
+  }
+  const pill = 'rounded px-1.5 py-0.5 text-[11px] font-medium'
+  const action = 'min-h-[36px] rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 sm:min-h-0'
+  // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
+  const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
+  const versionList = [
+    ...(versions.some((v) => v.version === onto.version) ? [] : [{ version: onto.version, label: onto.label, status: onto.status, parent: onto.parent }]),
+    ...[...versions].reverse(),
+  ]
+  const latestVersion = versions[versions.length - 1]?.version
+  const shownRevision = viewing?.revision ?? onto.revision
 
   const selectedClass = onto.classes.find((c) => c.name === selected) ?? null
   const selectedRel = onto.relations.find((r) => r.name === selectedRelation) ?? null
@@ -424,7 +452,8 @@ export default function OntologyEditor({
         throw new Error(data.error)
       }
       if (!res.ok) throw new Error(data.error ?? 'echec de l\'enregistrement')
-      setOnto({ ...payload, revision: data.revision, author, message: commitMessage })
+      show({ ...payload, revision: data.revision, author, message: commitMessage, saved_at: new Date().toISOString() })
+      setViewing(null)
       setCommitMessage('')
       refreshHistory(payload.version)
       setMessage(
@@ -439,12 +468,43 @@ export default function OntologyEditor({
     }
   }
 
+  /**
+   * Faut-il quitter l'affichage courant alors que des modifications ne sont pas enregistrees ?
+   * Appelee avant d'ouvrir une version, de restaurer un enregistrement ou de deriver.
+   */
+  const confirmLeave = (): boolean => {
+    const dirty = JSON.stringify(onto) !== cleanRef.current
+    // TODO(human) : decider quoi faire quand `dirty` est vrai (demander confirmation, avertir, bloquer).
+    void dirty
+    return true
+  }
+
+  const openVersion = async (version: string) => {
+    if (!confirmLeave()) return
+    try {
+      const next = await onLoadVersion(version)
+      // L'historique affiche appartient a l'ancienne version tant que le nouveau n'est pas charge.
+      if (next.version !== onto.version) setHistory([])
+      show(next)
+      setViewing(null)
+      setCompareWith(null)
+      setMessage(null)
+    } catch (e) {
+      setMessage(String(e instanceof Error ? e.message : e))
+    }
+  }
+
   const restoreRevision = async (rev: Revision) => {
-    const raw: Ontology = await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`).then((r) => r.json())
-    // La revision restauree devient le brouillon de travail ; on garde la tete
+    if (!confirmLeave()) return
+    const res = await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`)
+    if (!res.ok) { setMessage(`Enregistrement ${rev.revision} illisible (HTTP ${res.status}).`); return }
+    const raw: Ontology = await res.json()
+    // L'enregistrement restaure devient le brouillon de travail ; on garde la tete
     // courante comme base pour que le prochain enregistrement soit controle.
-    setOnto({ ...raw, status: 'brouillon', revision: onto.revision })
-    setMessage(`Revision ${rev.revision} restauree comme brouillon (non enregistree).`)
+    const head = history[0]?.revision ?? onto.revision
+    show({ ...raw, status: 'brouillon', revision: head })
+    setViewing(rev.revision === head ? null : rev)
+    setMessage(null)
   }
   const compareRevision = async (rev: Revision) => {
     setCompareWith(await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`).then((r) => r.json()))
@@ -483,8 +543,11 @@ export default function OntologyEditor({
   }
 
   const derive = () => {
+    if (!confirmLeave()) return
     const draft = deriveDraft(onto)
-    setOnto(draft)
+    setHistory([])
+    show(draft)
+    setViewing(null)
     setCompareWith(null)
     setMessage(`Brouillon ${draft.version} derive de la v${onto.version}.`)
   }
@@ -668,9 +731,9 @@ export default function OntologyEditor({
               className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
               {linkFrom ? 'Choisir la cible…' : '+ Relation'}
             </button>
-            <input className="w-28 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="votre nom"
+            <input className="w-full rounded border border-slate-300 px-2 py-1 text-sm sm:w-28" placeholder="votre nom"
               value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (memorise sur ce poste)" />
-            <input className="w-44 rounded border border-slate-300 px-2 py-1 text-sm" placeholder="message (pourquoi ?)"
+            <input className="w-full rounded border border-slate-300 px-2 py-1 text-sm sm:w-44" placeholder="message (pourquoi ?)"
               value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={readOnly} />
             <button onClick={() => save('brouillon')} disabled={readOnly || saving}
               className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-40">
@@ -703,6 +766,34 @@ export default function OntologyEditor({
         {message && (
           <p className="mb-2 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{message}</p>
         )}
+
+        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}>
+          <p className="flex-1">
+            Vous regardez : <strong>v{onto.version}</strong>,{' '}
+            {viewing ? (
+              <>
+                enregistrement de {viewing.author || 'anonyme'} du {when(viewing.saved_at)}, <strong>pas le dernier</strong>.
+                Non enregistre : cliquez Enregistrer pour en faire le dernier.
+              </>
+            ) : neverSaved ? (
+              <>brouillon{onto.parent ? ` derive de v${onto.parent}` : ''}, pas encore enregistre.</>
+            ) : onto.saved_at ? (
+              <>dernier enregistrement ({onto.author || 'anonyme'}, {when(onto.saved_at)}).</>
+            ) : (
+              <>version d&apos;origine, sans enregistrement.</>
+            )}
+          </p>
+          <div className="flex shrink-0 gap-2 text-xs">
+            {viewing && (
+              <button type="button" className={`${action} border-amber-300 bg-white hover:bg-amber-100`} onClick={() => openVersion(onto.version)}>
+                Revenir au dernier
+              </button>
+            )}
+            <button type="button" className={`${action} bg-white lg:hidden`} onClick={() => scrollTo(versionsRef)}>
+              Voir les versions
+            </button>
+          </div>
+        </div>
 
         <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="w-full rounded-lg border border-slate-200 bg-white" />
@@ -765,6 +856,106 @@ export default function OntologyEditor({
       </div>
 
       <aside className="w-full space-y-4 lg:w-96">
+        <section ref={versionsRef} className="rounded-lg border border-slate-200 bg-white p-4">
+          <h3 className="mb-1 text-sm font-semibold">Versions</h3>
+          <p className="mb-3 text-xs text-slate-500">
+            Une version regroupe ses enregistrements successifs. Ouvrez une version pour l&apos;afficher,
+            restaurez un enregistrement pour revenir a un etat anterieur.
+          </p>
+          <ul className="space-y-2 text-xs">
+            {versionList.map((v) => {
+              const open = v.version === onto.version
+              return (
+                <li key={v.version} aria-current={open ? 'true' : undefined}
+                  className={`rounded-md border ${open ? 'border-slate-900' : 'border-slate-200'}`}>
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
+                    <span className="text-sm font-semibold">v{v.version}</span>
+                    <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {v.status === 'stable' ? 'stabilisee' : 'brouillon'}
+                    </span>
+                    {v.version === latestVersion && <span className={`${pill} bg-slate-100 text-slate-600`}>derniere</span>}
+                    {v.parent && <span className="text-slate-500">derivee de v{v.parent}</span>}
+                    <span className="ml-auto flex gap-1.5">
+                      {open ? <span className={`${pill} bg-slate-900 text-white`}>ouverte</span> : (
+                        <>
+                          <button type="button" className={action} onClick={() => compare(v.version)}>comparer</button>
+                          <button type="button" className={`${action} border-slate-900 font-medium`} onClick={() => openVersion(v.version)}>ouvrir</button>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {open && (
+                    <div className="max-h-96 overflow-y-auto border-t border-slate-200 px-2 py-2">
+                      {historyLoading && !history.length && <p className="text-slate-500">Chargement des enregistrements…</p>}
+                      {!historyLoading && !history.length && <p className="text-slate-500">Aucun enregistrement.</p>}
+                      <ol className="ml-1.5 space-y-3 border-l border-slate-200">
+                        {history.map((h, i) => {
+                          const shown = h.revision === shownRevision
+                          return (
+                            <li key={h.revision} className="relative pl-4">
+                              <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-slate-900 bg-slate-900' : 'border-slate-400 bg-white'}`} />
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="font-medium">{h.author || 'anonyme'}</span>
+                                <span className="text-slate-500">{when(h.saved_at)}</span>
+                                {i === 0 && <span className={`${pill} bg-slate-100 text-slate-600`}>dernier</span>}
+                                {shown && <span className={`${pill} bg-slate-900 text-white`}>affiche</span>}
+                                <span className="ml-auto text-slate-400">{h.classes} cl. / {h.relations} rel.</span>
+                              </div>
+                              {h.message && <p className="mt-0.5 text-slate-600">{h.message}</p>}
+                              {!shown && (
+                                <div className="mt-1 flex gap-1.5">
+                                  <button type="button" className={action} onClick={() => compareRevision(h)}>comparer</button>
+                                  <button type="button" className={`${action} border-slate-900 font-medium`} onClick={() => restoreRevision(h)}>restaurer</button>
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {diff && (
+            <div className="mt-3 space-y-2 border-t border-slate-200 pt-2 text-xs">
+              <p className="flex font-semibold">
+                Differences avec v{compareWith?.version}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
+                <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
+              </p>
+              {isDiffEmpty(diff) ? (
+                <p className="text-slate-500">Aucune difference.</p>
+              ) : (
+                <>
+                  {diff.classesAjoutees.map((c) => (
+                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
+                  ))}
+                  {diff.classesSupprimees.map((c) => (
+                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
+                  ))}
+                  {diff.classesModifiees.map((c) => (
+                    <p key={`~${c.name}`} className="text-slate-700">
+                      ~ {c.name} : {c.proprietes.join(', ')}
+                    </p>
+                  ))}
+                  {diff.relationsAjoutees.map((r) => (
+                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
+                  ))}
+                  {diff.relationsSupprimees.map((r) => (
+                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
+                  ))}
+                  {diff.relationsModifiees.map((r) => (
+                    <p key={`~r${r.name}`} className="text-slate-700">
+                      ~ {r.name} : {r.changements.join(' ; ')}
+                    </p>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
         {selectedClass && (
           <section className="rounded-lg border border-slate-200 bg-white p-4">
             <h3 className="mb-2 text-sm font-semibold">Classe</h3>
@@ -1123,74 +1314,6 @@ export default function OntologyEditor({
                 ))}
               </tbody>
             </table>
-          )}
-        </section>
-
-        <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">Historique de la v{onto.version}</h3>
-          {!history.length && <p className="text-xs text-slate-500">Aucune revision enregistree.</p>}
-          <ul className="space-y-1 text-xs">
-            {history.map((h) => (
-              <li key={h.revision} className={`rounded px-2 py-1 ${h.revision === onto.revision ? 'bg-slate-100' : ''}`}>
-                <div className="flex items-center gap-2">
-                  <span className="font-medium">{h.author || 'anonyme'}</span>
-                  <span className="text-slate-500">{h.saved_at.replace('T', ' ').slice(0, 16)}</span>
-                  <span className="ml-auto text-slate-400">{h.classes} cl. / {h.relations} rel.</span>
-                </div>
-                {h.message && <div className="text-slate-600">{h.message}</div>}
-                <div className="mt-0.5 flex gap-3">
-                  <button className="underline" onClick={() => compareRevision(h)}>comparer</button>
-                  <button className="underline" onClick={() => restoreRevision(h)}>restaurer</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">Comparer a une version</h3>
-          <select
-            className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
-            onChange={(e) => compare(e.target.value)} defaultValue="">
-            <option value="">—</option>
-            {versions.filter((v) => v.version !== onto.version).map((v) => (
-              <option key={v.version} value={v.version}>
-                v{v.version} ({v.status})
-              </option>
-            ))}
-          </select>
-
-          {diff && (
-            <div className="mt-3 space-y-2 text-xs">
-              {isDiffEmpty(diff) ? (
-                <p className="text-slate-500">Aucune difference.</p>
-              ) : (
-                <>
-                  {diff.classesAjoutees.map((c) => (
-                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
-                  ))}
-                  {diff.classesSupprimees.map((c) => (
-                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
-                  ))}
-                  {diff.classesModifiees.map((c) => (
-                    <p key={`~${c.name}`} className="text-slate-700">
-                      ~ {c.name} : {c.proprietes.join(', ')}
-                    </p>
-                  ))}
-                  {diff.relationsAjoutees.map((r) => (
-                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
-                  ))}
-                  {diff.relationsSupprimees.map((r) => (
-                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
-                  ))}
-                  {diff.relationsModifiees.map((r) => (
-                    <p key={`~r${r.name}`} className="text-slate-700">
-                      ~ {r.name} : {r.changements.join(' ; ')}
-                    </p>
-                  ))}
-                </>
-              )}
-            </div>
           )}
         </section>
 

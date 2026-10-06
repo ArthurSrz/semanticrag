@@ -47,7 +47,12 @@ les écarts restants sont des **violations de domaine**, par exemple un Acteur q
   comparaison avant/après avec le schéma appliqué (`OntologyMini.tsx`).
 - « Évaluation » : préalables affichés (révision enregistrée, extrait choisi, questions cochées),
   estimation de durée et de requêtes, progression par passage, tables d'agrégat.
-- « Historique » : révisions avec auteur/message, comparer (diff) et restaurer.
+- Bandeau au-dessus du canevas : version affichée, et s'il s'agit du dernier enregistrement, d'un ancien
+  (avec « Revenir au dernier ») ou d'un brouillon dérivé pas encore enregistré.
+- « Versions » (en tête du panneau latéral) : toutes les versions, la plus récente en haut. « ouvrir » affiche
+  une version dans l'éditeur, « comparer » en donne le diff. La version ouverte liste ses enregistrements
+  (auteur, date, message) ; « restaurer » en charge un comme brouillon de travail, qui ne devient le dernier
+  qu'après Enregistrer.
 - « Questions de recherche » : édition du jeu de test, dernière réponse du GraphRAG sous chaque question,
   « Copier comme référence ».
 
