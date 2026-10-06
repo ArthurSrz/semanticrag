@@ -474,9 +474,7 @@ export default function OntologyEditor({
    */
   const confirmLeave = (): boolean => {
     const dirty = JSON.stringify(onto) !== cleanRef.current
-    // TODO(human) : decider quoi faire quand `dirty` est vrai (demander confirmation, avertir, bloquer).
-    void dirty
-    return true
+    return !dirty || window.confirm('Vous avez des modifications non enregistrees. Elles seront perdues. Continuer ?')
   }
 
   const openVersion = async (version: string) => {
