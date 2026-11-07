@@ -285,32 +285,17 @@ function CorpusExplorer() {
     }
   }
 
-  // Handle entity click to show related chunks
+  // Clic sur une entité de la réponse : ouvre la fiche du nœud de même nom (jamais par type ni sous-chaîne)
   const handleEntityClick = (entity: EntityColorInfo) => {
-    console.log('🎯 Entity clicked:', entity.id)
+    const sameName = (node: any) => node.id === entity.id || node.properties?.name === entity.id
+    const matchingNode = queryResultNodes.find(sameName) ?? reconciliationData?.nodes.find(sameName)
+    setSelectedEntityId(matchingNode?.id ?? entity.id)
+    setSelectedEntityName(matchingNode?.properties?.name ?? entity.id)
+  }
 
-    // Find the actual Neo4j node ID by matching the labels or id
-    // Search in both queryResultNodes (from GraphRAG query) and reconciliationData (full graph)
-    let matchingNode = queryResultNodes.find(
-      node => node.labels?.includes(entity.id) || node.id === entity.id
-    )
-
-    if (!matchingNode) {
-      matchingNode = reconciliationData?.nodes.find(
-        node => node.labels?.includes(entity.id) || node.id === entity.id
-      )
-    }
-
-    if (matchingNode) {
-      console.log(`✅ Found matching node: ${matchingNode.id} (${matchingNode.labels?.[0]})`)
-      setSelectedEntityId(matchingNode.id)
-      setSelectedEntityName(matchingNode.labels?.[0] || matchingNode.id)
-    } else {
-      console.warn(`⚠️ No matching node found for entity: ${entity.id}`)
-      // Still open the modal with the label as ID (will show "not found" message)
-      setSelectedEntityId(entity.id)
-      setSelectedEntityName(entity.id)
-    }
+  const clearEntitySelection = () => {
+    setSelectedEntityId(null)
+    setSelectedEntityName(null)
   }
 
   useEffect(() => {
@@ -332,6 +317,7 @@ function CorpusExplorer() {
     setDebugInfo(null)
     setReconciliationData({ nodes: [], relationships: [] })
     setCurrentProcessingPhase(null)
+    clearEntitySelection()
 
     // Reload reconciliation graph for new book context
     loadReconciliationGraph()
@@ -587,6 +573,8 @@ function CorpusExplorer() {
     setSearchPath(null)
     setDebugInfo(null)
     setReconciliationData({ nodes: [], relationships: [] })
+    setColoredEntities([])
+    clearEntitySelection()
 
     setIsProcessing(true)
     setProcessingStartTime(Date.now())
@@ -769,7 +757,7 @@ function CorpusExplorer() {
 
             // Process entities with color service
             if (allEntitiesToColor.length > 0) {
-              const enrichedEntities = colorService.enrichEntitiesWithColors(allEntitiesToColor)
+              const enrichedEntities = colorService.enrichEntitiesWithColors(allEntitiesToColor, displayRegistry)
               console.log(`🌈 Multi-book enriched entities: ${enrichedEntities.length}`)
               setColoredEntities(enrichedEntities)
             } else {
@@ -863,7 +851,7 @@ function CorpusExplorer() {
 
           // Process entities with color service
           if (entitiesToColor.length > 0) {
-            const enrichedEntities = colorService.enrichEntitiesWithColors(entitiesToColor)
+            const enrichedEntities = colorService.enrichEntitiesWithColors(entitiesToColor, displayRegistry)
             console.log(`🌈 Enriched entities: ${enrichedEntities.length}`, enrichedEntities.slice(0, 3))
             setColoredEntities(enrichedEntities)
           } else {

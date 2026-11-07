@@ -1,0 +1,36 @@
+"""Non-régression : rattachement des entités par nom exact (bug « personne D » affichée « personne B »).
+Lancer : python api/test_matching.py
+"""
+import networkx as nx
+
+from reconciliation_api import enrich_nodes_with_graphml, enrich_relationships_with_graphml, name_key
+
+
+def graph():
+    G = nx.Graph()
+    for n in ['"PERSONNE B"', '"PERSONNE D"', '"PERSONNE 1"', '"PERSONNE 10"', '"INSERM"']:
+        G.add_node(n, entity_name=n, entity_type='"ACTEUR"', description=f'desc {n}', source_id='chunk-1')
+    G.add_edge('"PERSONNE D"', '"INSERM"', description='travaille à', source_id='chunk-2', weight=1)
+    return G
+
+
+def test():
+    G = graph()
+    assert name_key('"Personne  d"') == 'PERSONNE D'
+
+    nodes = enrich_nodes_with_graphml(G, ['PERSONNE D', 'PERSONNE 1', 'PERSONNE', 'AUTRE DOC'], book_id='e2')
+    assert [n['name'] for n in nodes] == ['PERSONNE D', 'PERSONNE 1'], nodes
+    assert nodes[0]['description'] == 'desc PERSONNE D'
+
+    rels = enrich_relationships_with_graphml(G, [
+        {'source': 'PERSONNE D', 'target': 'INSERM'},          # arête du document
+        {'source': 'PERSONNE B', 'target': 'INSERM'},          # voisin Neo4j d'un autre entretien
+        {'source': 'PERSONNE D', 'target': 'COMMUNAUTE 3', 'is_community_link': True},
+    ], book_id='e2')
+    assert [(r['source'], r['target']) for r in rels] == [('PERSONNE D', 'INSERM'), ('PERSONNE D', 'COMMUNAUTE 3')]
+    assert rels[0]['graphml_source_chunks'] == 'chunk-2'
+
+
+if __name__ == '__main__':
+    test()
+    print('ok')

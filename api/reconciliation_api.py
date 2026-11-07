@@ -529,199 +529,82 @@ def clean_quotes(text):
         return text.replace('"', '').replace("'", '').strip()
     return str(text)
 
+
+def name_key(name) -> str:
+    """Clé de comparaison d'un nom d'entité : correspondance exacte, jamais par sous-chaîne
+    (une sous-chaîne confond PERSONNE B et PERSONNE D via « PERSONNE », ou PERSONNE 1 et PERSONNE 10)."""
+    return ' '.join(clean_quotes(str(name)).upper().split())
+
+
+def graphml_names(G) -> Dict[str, Any]:
+    """nom normalisé -> données du nœud, pour tout le GraphML d'un document."""
+    return {name_key(d.get('entity_name', n)): d for n, d in G.nodes(data=True)}
+
 def enrich_relationships_with_graphml(G, relationships, book_id=None):
     """
-    Enrich relationship data with rich metadata from GraphML.
-    Added book filtering to prevent cross-book contamination.
-
-    Args:
-        G: NetworkX graph loaded from GraphML
-        relationships: Basic relationships from debug_info
-        book_id: Current book ID for filtering (prevents cross-book contamination)
-
-    Returns:
-        Enriched relationships with weights, descriptions, source chunks, etc.
+    Enrichit les relations GraphRAG avec les métadonnées GraphML du document (poids, description, chunks).
+    Seules restent les arêtes présentes dans le GraphML du document (et les liens de communauté
+    de ses entités).
     """
+    nodes = graphml_names(G)
+    edges = {frozenset((name_key(s), name_key(t))): d for s, t, d in G.edges(data=True)}
     enriched = []
 
-    logger.info(f"🔍 Enriching {len(relationships)} relationships with GraphML metadata for book: {book_id}")
-
-    # If book_id is provided, create a filtered set of valid entity names from the current book
-    valid_entities_for_book = set()
-    if book_id:
-        # Extract valid entity names from the current book's GraphML
-        for node_id, node_data in G.nodes(data=True):
-            node_name = clean_quotes(str(node_data.get('entity_name', node_id)))
-            if node_name:
-                valid_entities_for_book.add(node_name.upper())
-
-        logger.info(f"📚 Found {len(valid_entities_for_book)} valid entities in book '{book_id}' for filtering")
-
-        # Debug: show sample valid entities
-        if valid_entities_for_book:
-            sample_entities = list(valid_entities_for_book)[:5]
-            logger.info(f"📝 Sample valid entities for {book_id}: {sample_entities}")
-
     for rel_data in relationships:
-        source_clean = clean_quotes(str(rel_data.get('source', '')))
-        target_clean = clean_quotes(str(rel_data.get('target', '')))
-
-        # Log the first 3 relationships for debugging
-        if len(enriched) < 3:
-            logger.info(f"🔍 Looking for relationship: '{source_clean}' -> '{target_clean}' (type: {rel_data.get('relation', 'unknown')})")
-
-        # BOOK FILTERING: Only enrich relationships where BOTH entities are from the current book
-        # (GraphML only contains internal book entities, not cross-book relationships)
-        if book_id and valid_entities_for_book:
-            source_valid = any(source_clean.upper() in entity or entity in source_clean.upper()
-                             for entity in valid_entities_for_book)
-            target_valid = any(target_clean.upper() in entity or entity in target_clean.upper()
-                             for entity in valid_entities_for_book)
-
-            # Skip relationships involving entities outside this book
-            # (These are cross-book relationships which GraphML doesn't contain)
-            if not source_valid or not target_valid:
-                if len(enriched) < 3:  # Log first few for debugging
-                    logger.debug(f"⏭️ Skipping cross-book relationship: '{source_clean}' -> '{target_clean}' (source_valid: {source_valid}, target_valid: {target_valid})")
-
-                # For cross-book relationships, just set no GraphML metadata
-                enriched_rel = dict(rel_data)
-                enriched_rel.update({
-                    'has_graphml_metadata': False,
-                    'filtered_for_book': book_id
-                })
-                enriched.append(enriched_rel)
+        source_key = name_key(rel_data.get('source', ''))
+        target_key = name_key(rel_data.get('target', ''))
+        edge = edges.get(frozenset((source_key, target_key)))
+        if book_id and nodes:
+            # Les voisins Neo4j sont cherchés par nom, tous documents confondus : une arête absente
+            # du GraphML de ce document appartient à un autre entretien (PERSONNE B existe partout).
+            if source_key not in nodes:
+                continue
+            if not rel_data.get('is_community_link') and edge is None:
                 continue
 
-        # Default enriched relationship
-        enriched_rel = dict(rel_data)  # Copy original data
-
-        # Try to find this relationship in GraphML with rich metadata
-        graphml_edge_data = None
-
-        # Check both directions since GraphML might be undirected
-        for source_node, target_node, edge_data in G.edges(data=True):
-            source_node_clean = clean_quotes(str(source_node))
-            target_node_clean = clean_quotes(str(target_node))
-
-            # Check exact match first
-            if ((source_clean.upper() == source_node_clean.upper() and target_clean.upper() == target_node_clean.upper()) or
-                (target_clean.upper() == source_node_clean.upper() and source_clean.upper() == target_node_clean.upper())):
-                graphml_edge_data = edge_data
-                logger.debug(f"✅ Exact GraphML match: {source_clean} -> {target_clean}")
-                break
-
-            # Then check fuzzy match (substring matching)
-            elif ((source_clean.upper() in source_node_clean.upper() and target_clean.upper() in target_node_clean.upper()) or
-                  (target_clean.upper() in source_node_clean.upper() and source_clean.upper() in target_node_clean.upper())):
-                graphml_edge_data = edge_data
-                logger.debug(f"🔍 Fuzzy GraphML match: {source_clean} -> {target_clean} matched with {source_node_clean} -> {target_node_clean}")
-                break
-
-        # Enrich with GraphML metadata if found
-        if graphml_edge_data:
+        enriched_rel = dict(rel_data)
+        if edge:
             enriched_rel.update({
-                'graphml_weight': float(graphml_edge_data.get('weight') or 1.0),
-                'graphml_description': clean_quotes(graphml_edge_data.get('description', '')),
-                'graphml_source_chunks': graphml_edge_data.get('source_id', ''),
-                'graphml_order': int(graphml_edge_data.get('order', 0)),
+                'graphml_weight': float(edge.get('weight') or 1.0),
+                'graphml_description': clean_quotes(edge.get('description', '')),
+                'graphml_source_chunks': edge.get('source_id', ''),
+                'graphml_order': int(edge.get('order', 0)),
                 'has_graphml_metadata': True,
-                'filtered_for_book': book_id  # Track which book this was filtered for
             })
-            logger.debug(f"✅ Enriched relationship {source_clean} -> {target_clean} with GraphML metadata")
         else:
-            enriched_rel.update({
-                'has_graphml_metadata': False,
-                'filtered_for_book': book_id  # Track which book this was filtered for
-            })
-            logger.debug(f"⚠️ No GraphML metadata found for {source_clean} -> {target_clean}")
-
+            enriched_rel['has_graphml_metadata'] = False
+        enriched_rel['filtered_for_book'] = book_id
         enriched.append(enriched_rel)
 
-    filtered_count = len(relationships) - len(enriched)
-    logger.info(f"🔗 Enriched {len([r for r in enriched if r.get('has_graphml_metadata')])} relationships with GraphML metadata out of {len(enriched)}")
-    if filtered_count > 0:
-        logger.info(f"🚫 Filtered out {filtered_count} cross-book relationships for book '{book_id}'")
-
+    logger.info(f"🔗 {len(enriched)}/{len(relationships)} relations retenues pour '{book_id}', "
+                f"{sum(1 for r in enriched if r.get('has_graphml_metadata'))} avec métadonnées GraphML")
     return enriched
 
 def enrich_nodes_with_graphml(G, entity_names, book_id=None):
-    """
-    Enrich node data with rich metadata from GraphML.
-    Added book filtering to prevent cross-book contamination.
-
-    Args:
-        G: NetworkX graph loaded from GraphML
-        entity_names: List of entity names to enrich
-        book_id: Current book ID for filtering (prevents cross-book contamination)
-
-    Returns:
-        Enriched nodes with descriptions, clusters, entity types, etc.
-    """
+    """Enrichit des noms d'entités avec les métadonnées GraphML ; écarte ceux absents du document."""
+    nodes = graphml_names(G)
     enriched_nodes = []
 
-    logger.info(f"🔍 Enriching {len(entity_names)} entities with GraphML metadata for book: {book_id}")
-
-    # If book_id is provided, create a filtered set of valid entity names from the current book
-    valid_entities_for_book = set()
-    if book_id:
-        # Extract valid entity names from the current book's GraphML
-        for node_id, node_data in G.nodes(data=True):
-            node_name = clean_quotes(str(node_data.get('entity_name', node_id)))
-            if node_name:
-                valid_entities_for_book.add(node_name.upper())
-
-        logger.info(f"📚 Found {len(valid_entities_for_book)} valid entities in book '{book_id}' for node filtering")
-
     for entity_name in entity_names:
-        # BOOK FILTERING: Skip entities not from the current book
-        if book_id and valid_entities_for_book:
-            entity_valid = any(entity_name.upper() in valid_entity or valid_entity in entity_name.upper()
-                             for valid_entity in valid_entities_for_book)
+        node_data = nodes.get(name_key(entity_name))
+        if book_id and nodes and node_data is None:
+            continue
 
-            if not entity_valid:
-                logger.debug(f"🚫 Filtering out entity - '{entity_name}' not in book '{book_id}'")
-                continue
-
-        # Find matching node in GraphML
-        graphml_node_data = None
-
-        for node_id, node_data in G.nodes(data=True):
-            node_name = clean_quotes(str(node_data.get('entity_name', node_id)))
-
-            # Check for fuzzy match
-            if entity_name.upper() in node_name.upper() or node_name.upper() in entity_name.upper():
-                graphml_node_data = node_data
-                break
-
-        # Create enriched node
         enriched_node = {
             'id': entity_name,
             'name': entity_name,
             'graphrag_node': True,
-            'filtered_for_book': book_id  # Track which book this was filtered for
+            'filtered_for_book': book_id,
+            'has_graphml_metadata': node_data is not None,
         }
-
-        # Enrich with GraphML metadata if found
-        if graphml_node_data:
+        if node_data is not None:
             enriched_node.update({
-                'entity_type': clean_quotes(graphml_node_data.get('entity_type', 'Unknown')),
-                'description': clean_quotes(graphml_node_data.get('description', '')),
-                'clusters': graphml_node_data.get('clusters', ''),
-                'source_chunks': graphml_node_data.get('source_id', ''),
-                'has_graphml_metadata': True
+                'entity_type': clean_quotes(node_data.get('entity_type', 'Unknown')),
+                'description': clean_quotes(node_data.get('description', '')),
+                'clusters': node_data.get('clusters', ''),
+                'source_chunks': node_data.get('source_id', ''),
             })
-            logger.debug(f"✅ Enriched node {entity_name} with GraphML metadata")
-        else:
-            enriched_node['has_graphml_metadata'] = False
-            logger.debug(f"⚠️ No GraphML metadata found for node {entity_name}")
-
         enriched_nodes.append(enriched_node)
-
-    filtered_count = len(entity_names) - len(enriched_nodes)
-    logger.info(f"🎯 Enriched {len([n for n in enriched_nodes if n.get('has_graphml_metadata')])} nodes with GraphML metadata out of {len(enriched_nodes)}")
-    if filtered_count > 0:
-        logger.info(f"🚫 Filtered out {filtered_count} cross-book entities for book '{book_id}'")
 
     return enriched_nodes
 
@@ -753,39 +636,20 @@ def extract_selected_nodes_from_graphrag(book_id: str, debug_info: Dict[str, Any
         logger.info(f"🔍 Debug info entities count: {len(entities)}")
         logger.info(f"🔍 Debug info structure: {debug_info.get('processing_phases', {}).keys()}")
 
-        # Si pas d'entités dans debug_info, utiliser des entités simulées réalistes pour test
+        # Aucune entité capturée : on n'invente pas de sélection (principe d'interprétabilité).
         if not entity_names:
-            logger.warning("⚠️ No entities found in debug_info, creating simulated selection for demo")
-            # Prendre des nœuds au hasard du graphe comme sélection simulée
-            all_nodes = list(G.nodes(data=True))
-            simulated_count = min(8, len(all_nodes))  # Simuler ~8 entités sélectionnées comme dans les logs
+            logger.warning("⚠️ No entities found in debug_info, nothing selected")
+            return {"nodes": [], "relationships": []}
 
-            import random
-            random.seed(42)  # Pour avoir des résultats consistants
-            selected_nodes_sample = random.sample(all_nodes, simulated_count)
-
-            for node_id, node_data in selected_nodes_sample:
-                entity_names.append(node_data.get('entity_name', str(node_id)))
-
-            logger.info(f"🔍 Using simulated entities for demo ({simulated_count} nodes): {entity_names[:3]}... (showing first 3)")
-            logger.info(f"🎯 This simulates GraphRAG finding: 'Using {simulated_count} entites, 3 communities, {simulated_count*4} relations'")
-
-        # Trouver les nœuds correspondants dans le graphe principal
+        # Trouver les nœuds correspondants dans le graphe principal (nom exact)
         selected_nodes = []
         selected_node_ids = set()
+        wanted = {name_key(n) for n in entity_names if n}
 
         for node_id, node_data in G.nodes(data=True):
             node_name = node_data.get('entity_name', node_id)
 
-            # Vérifier si ce nœud correspond à une entité GraphRAG
-            matches = any(
-                entity_name.lower() in node_name.lower() or
-                node_name.lower() in entity_name.lower()
-                for entity_name in entity_names
-                if entity_name
-            )
-
-            if matches:
+            if name_key(node_name) in wanted:
                 selected_node_ids.add(node_id)
 
                 # Pour les nœuds GraphRAG, utiliser le nom de l'entité comme ID pour correspondre aux relations
@@ -1360,6 +1224,7 @@ def query_local_graphrag():
         start_time = time.time()
 
         # Exécuter la requête avec interception
+        graphrag_interceptor.reset_analysis()
         result = graphrag_instance.query(query, param=QueryParam(mode=mode))
         elapsed_time = time.time() - start_time
 
@@ -1429,6 +1294,7 @@ def query_reconciled():
             if graphrag_instance:
                 logger.info(f"🔍 Using local GraphRAG for query: '{query}' on book: {book_id}")
                 start_time = time.time()
+                graphrag_interceptor.reset_analysis()
                 result = graphrag_instance.query(query, param=QueryParam(mode=mode))
                 elapsed_time = time.time() - start_time
 
@@ -1559,6 +1425,7 @@ def search_nodes_from_graphrag():
 
         # Run query to trigger entity/relationship extraction
         start_time = time.time()
+        graphrag_interceptor.reset_analysis()
         result = graphrag_instance.query(query, param=QueryParam(mode=mode))
         elapsed_time = time.time() - start_time
 
@@ -1688,6 +1555,7 @@ def _query_single_book(book_id: str, query: str, mode: str) -> Dict[str, Any]:
             }
 
         logger.info(f"🔍 Running GraphRAG query on {book_id}: '{query}'")
+        graphrag_interceptor.reset_analysis()
         result = graphrag_instance.query(query, param=QueryParam(mode=mode))
 
         book_processing_time = time.time() - book_start_time

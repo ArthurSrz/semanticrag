@@ -7,6 +7,7 @@ import time
 import re
 import logging
 import os
+import threading
 from functools import wraps
 from typing import Dict, Any, List
 from datetime import datetime
@@ -22,13 +23,26 @@ class GraphRAGQueryInterceptor:
 
     def __init__(self):
         self.query_counter = 0
-        self.current_analysis = {}
+        self._local = threading.local()
         self.processing_phases = []
         self.captured_entities = []
         self.captured_communities = []
         self.captured_relations = []
         self.neo4j_driver = None
         self._initialize_neo4j()
+
+    # L'analyse est propre au thread de la requête : des requêtes concurrentes (gthread, multi-documents)
+    # ne doivent pas lire les entités d'une autre. Remise à zéro par reset_analysis() avant chaque requête.
+    @property
+    def current_analysis(self) -> Dict[str, Any]:
+        return getattr(self._local, 'analysis', {})
+
+    @current_analysis.setter
+    def current_analysis(self, value: Dict[str, Any]):
+        self._local.analysis = value
+
+    def reset_analysis(self):
+        self._local.analysis = {}
 
     def _initialize_neo4j(self):
         """Initialize Neo4j connection for enrichment"""
