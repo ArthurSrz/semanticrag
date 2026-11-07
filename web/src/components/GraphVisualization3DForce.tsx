@@ -649,10 +649,12 @@ export default function GraphVisualization3DForce({
     // This ensures NO orphan nodes (respects design constraint #1)
 
     // First, create all possible links and identify connected nodes
+    // Seules les relations de l'ontologie sont dessinées : les liens techniques du pipeline
+    // (document → entité, extrait, communauté) n'en font pas partie et n'apparaissent pas.
     const allValidLinks = reconciliationData.relationships
       .filter(rel => {
         if (!rel || !rel.source || !rel.target) return false
-        return true
+        return !isStructural(rel.type)
       })
       .map(rel => ({
         id: `${rel.id ?? `${rel.source}->${rel.target}`}#${predicateOf(rel.type)}`,

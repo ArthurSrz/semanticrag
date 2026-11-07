@@ -10,7 +10,7 @@ export async function GET() {
     // This interface is books-only: the shared Neo4j instance also holds the
     // "Cahiers de doléances" corpus, excluded here via the genre filter.
     const response = await fetch(`${RECONCILIATION_API_URL}/books${CORPUS_GENRE ? `?genre=${encodeURIComponent(CORPUS_GENRE)}` : ''}`, {
-      next: { revalidate: 300 } // Cache for 5 minutes
+      next: { revalidate: 60 }
     })
 
     if (!response.ok) {
@@ -20,10 +20,11 @@ export async function GET() {
     const data = await response.json()
 
     // Transform the response to match frontend expectations
+    // « LIVRE_ » est le préfixe technique des nœuds document, jamais un titre.
     const books = data.books.map((book: any) => ({
       id: book.id,
-      name: book.name,
-      title: book.name.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()),
+      name: String(book.name).replace(/^LIVRE_/, ''),
+      title: String(book.name).replace(/^LIVRE_/, '').replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()),
       has_data: true,
       stats: book.stats
     }))
