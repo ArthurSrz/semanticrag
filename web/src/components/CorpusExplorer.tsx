@@ -98,7 +98,7 @@ import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
 import StructurePanel from './StructurePanel'
 import SchemaView from './SchemaView'
-import { classCounts, computeTriples, fromSchemaRows, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
+import { classCounts, computeTriples, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
   { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
@@ -356,7 +356,8 @@ function CorpusExplorer() {
   // Export de la réponse : question, documents, réponse, entités et relations qui l'ont fondée (principe 5)
   const exportAnswer = (format: 'md' | 'json') => {
     const documents = checkedBooks.map(id => books.find(b => b.id === id)?.name ?? id).join(', ')
-    const relations = reconciliationData?.relationships ?? []
+    // Les liens techniques (document → entité) ne sont pas des relations de l'ontologie : hors export
+    const relations = (reconciliationData?.relationships ?? []).filter((r: any) => !isStructural(r.type))
     const base = `reponse-${stamp()}${currentQueryId ? '-' + currentQueryId.slice(-8) : ''}`
     if (format === 'json') {
       downloadText(JSON.stringify({
