@@ -1302,7 +1302,9 @@ function CorpusExplorer() {
             </aside>
 
             {/* Main Graph Container */}
-            <div className="flex-1 min-w-0 min-h-0 bg-black relative overflow-hidden" data-tour="graphe">
+            {/* Le tiroir Structure réduit la hauteur du graphe au lieu de le recouvrir */}
+            <div className="flex-1 min-w-0 min-h-0 bg-black relative overflow-hidden" data-tour="graphe"
+              style={{ paddingBottom: triples.length > 0 ? (structureOpen ? 'calc(40vh + 30px)' : '30px') : 0 }}>
               {/* Hexagonal Processing Indicator - Similar to startup animation */}
               {/* Positioned inside graph container to avoid viewport-relative shifts */}
               {/* Only shows during query processing, NOT during initial graph loading */}
