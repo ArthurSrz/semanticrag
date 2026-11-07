@@ -47,7 +47,17 @@ def test_hints():
     assert hinted.index('"X" est un Acteur') < hinted.index('-Donnees reelles-')
 
 
+
+
+def test_predicate():
+    from reconciliation_api import predicate_of
+    assert predicate_of({'type': 'Le chercheur participe.', 'graphml_type': 'REALISE'}) == 'REALISE'
+    assert predicate_of({'type': 'A_UNE_OPINION_SUR'}) == 'A_UNE_OPINION_SUR'
+    assert predicate_of({'type': 'Une phrase de description.'}) == 'RELATED_TO'
+
+
 if __name__ == '__main__':
     test()
     test_hints()
+    test_predicate()
     print('ok')

@@ -565,6 +565,7 @@ def enrich_relationships_with_graphml(G, relationships, book_id=None):
         enriched_rel = dict(rel_data)
         if edge:
             enriched_rel.update({
+                'graphml_type': edge.get('relation_type', ''),
                 'graphml_weight': float(edge.get('weight') or 1.0),
                 'graphml_description': clean_quotes(edge.get('description', '')),
                 'graphml_source_chunks': edge.get('source_id', ''),
@@ -607,6 +608,16 @@ def enrich_nodes_with_graphml(G, entity_names, book_id=None):
         enriched_nodes.append(enriched_node)
 
     return enriched_nodes
+
+def predicate_of(rel: Dict[str, Any]) -> str:
+    """Prédicat de l'ontologie porté par une relation : celui du GraphML, sinon celui remonté par
+    GraphRAG s'il en a la forme (MAJUSCULES_SOULIGNÉES) ; jamais une phrase de description."""
+    for candidate in (rel.get('graphml_type'), rel.get('type')):
+        t = clean_quotes(str(candidate or '')).strip()
+        if t and re.fullmatch(r'[A-Z][A-Z0-9_]*', t) and t not in ('GRAPHRAG_PATH', 'RELATED'):
+            return t
+    return 'RELATED_TO'
+
 
 def attach_isolated_to_document(nodes: list, relationships: list, book_id: str) -> None:
     """Une entité mobilisée sans relation retournée serait un nœud orphelin, donc masquée par la vue
@@ -816,7 +827,7 @@ def extract_selected_nodes_from_graphrag(book_id: str, debug_info: Dict[str, Any
                 # Enhanced relationship object with GraphML metadata
                 rel_obj = {
                     'id': f"{source_clean}_{target_clean}",
-                    'type': clean_quotes(rel_data.get('type', rel_data.get('description', 'GRAPHRAG_PATH'))),
+                    'type': predicate_of(rel_data),
                     'source': source_clean,
                     'target': target_clean,
                     'properties': {

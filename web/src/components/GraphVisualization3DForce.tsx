@@ -19,6 +19,23 @@ const nameKey = (v: unknown) => {
 const sameName = (a: unknown, b: unknown) => nameKey(a) !== '' && nameKey(a) === nameKey(b)
 
 import { useEffect, useRef, useState } from 'react'
+
+/** Couleur stable par prédicat (ordre d'apparition), lisible sur fond noir. */
+const PREDICATE_PALETTE = ['#f28e2b', '#4e79a7', '#59a14f', '#e15759', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac']
+const predicateColors = new Map<string, string>()
+/** Un prédicat de l'ontologie est en MAJUSCULES_SOULIGNÉES ; tout autre libellé (phrase, chemin) est une relation non typée. */
+const predicateOf = (type: unknown) => {
+  const t = String(type || '').trim()
+  return /^[A-Z][A-Z0-9_]*$/.test(t) && !['GRAPHRAG_PATH', 'RELATED', 'CONTAINS_ENTITY', 'HAS_CHUNK', 'EXTRACTED_FROM'].includes(t) ? t : 'RELATED_TO'
+}
+const predicateColor = (type: unknown) => {
+  const t = predicateOf(type)
+  if (!predicateColors.has(t)) predicateColors.set(t, t === 'RELATED_TO' ? '#555555' : PREDICATE_PALETTE[predicateColors.size % PREDICATE_PALETTE.length])
+  return predicateColors.get(t)!
+}
+/** Classes de l'ontologie disposées en secteurs ; les documents restent au centre. */
+const AUX_LABELS = new Set(['Documents', 'Livres', 'Communautés', 'Extraits'])
+const SECTOR_RADIUS = 650
 import TextChunkModal from './TextChunkModal'
 
 interface Node {
@@ -139,6 +156,10 @@ export default function GraphVisualization3DForce({
 }: GraphVisualization3DForceProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<any>(null)
+  const registryRef = useRef<DisplayRegistry | undefined>(registry)
+  registryRef.current = registry
+  const labelsGroupRef = useRef<any>(null) // étiquettes de secteur (classes) dans la scène
+  const [predicates, setPredicates] = useState<string[]>([])
   const fitPendingRef = useRef(false) // recadrer quand la simulation se pose après un chargement
   const baseNodeColorRef = useRef<any>(null) // accesseur de couleur avant la mise en avant d'un nœud
   const mousePosRef = useRef({ x: 0, y: 0 })  // Ref to avoid stale closure in click handler
@@ -311,10 +332,14 @@ export default function GraphVisualization3DForce({
         graph.nodeLabel((node: any) => node.name || node.id)
 
         // Configure link appearance
-        graph.linkDirectionalParticles(2)
-        graph.linkDirectionalParticleSpeed(0.006)
-        graph.linkColor(() => '#ffffff')
-        graph.linkWidth(2)
+        // Un prédicat = une couleur ; la flèche donne le sens (domaine → codomaine).
+        graph.linkColor((link: any) => predicateColor(link.type))
+        graph.linkWidth(1.2)
+        graph.linkOpacity(0.55)
+        graph.linkDirectionalArrowLength(5)
+        graph.linkDirectionalArrowRelPos(1)
+        graph.linkDirectionalArrowColor((link: any) => predicateColor(link.type))
+        graph.linkLabel((link: any) => predicateOf(link.type).toLowerCase().replace(/_/g, ' '))
 
         // Configure interactions
         graph.enablePointerInteraction(true)
@@ -405,16 +430,23 @@ export default function GraphVisualization3DForce({
         const d3 = await import('d3-force')
         graph.d3Force('center', d3.forceCenter(0, 0).strength(0.1))
 
-        // Add radial force to push non-book nodes outward in much larger layers for long-range visibility
-        graph.d3Force('radial', d3.forceRadial((node: any) => {
-          const isBook = node.group === 'Livres' || node.group === 'BOOK' || String(node.id).startsWith('LIVRE_')
-          if (isBook) return 0  // Books stay at center
-
-          const degree = node.val || 1
-          if (degree > 10) return 400  // Hubs in middle ring (4x larger: 100 * 4)
-          if (degree > 5) return 800   // Sub-hubs in outer ring (4x larger: 200 * 4)
-          return 1200  // Peripheral nodes pushed far outward (4x larger: 300 * 4) for maximum range
-        }, 0, 0).strength(0.05))  // Much weaker radial force to prevent rigid circular patterns
+        // Principe 2 et 3 : documents au centre, chaque classe de l'ontologie dans son secteur.
+        // La structure ontologique devient lisible : les arêtes entre secteurs sont les prédicats instanciés.
+        const d33 = await import('d3-force-3d')
+        const anchor = (node: any) => {
+          const legend = registryRef.current?.legend ?? []
+          const classes = legend.map((l) => l.label).filter((l) => !AUX_LABELS.has(l))
+          if (AUX_LABELS.has(node.group) || String(node.id).startsWith('LIVRE_') || String(node.id).startsWith('DOC::')) return { x: 0, y: 0 }
+          const i = classes.indexOf(node.group)
+          const n = Math.max(classes.length, 1)
+          const angle = (i < 0 ? n : i) * (2 * Math.PI / n) - Math.PI / 2
+          const r = i < 0 ? SECTOR_RADIUS * 1.4 : SECTOR_RADIUS
+          return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
+        }
+        graph.d3Force('radial', null)
+        graph.d3Force('sectorX', d33.forceX((node: any) => anchor(node).x).strength(0.12))
+        graph.d3Force('sectorY', d33.forceY((node: any) => anchor(node).y).strength(0.12))
+        graph.d3Force('flat', d33.forceZ(0).strength(0.2))
 
         console.log('✅ ForceGraph3D instance created successfully')
         graphRef.current = graph
@@ -430,6 +462,34 @@ export default function GraphVisualization3DForce({
 
     initGraph()
   }, [])
+
+  // Étiquette de chaque secteur (nom de la classe) posée dans la scène, au-delà des nœuds.
+  const placeSectorLabels = async () => {
+    const graph = graphRef.current
+    if (!graph) return
+    const THREE = await import('three')
+    if (labelsGroupRef.current) graph.scene().remove(labelsGroupRef.current)
+    const group = new THREE.Group()
+    const legend = registryRef.current?.legend ?? []
+    const classes = legend.filter((l) => !AUX_LABELS.has(l.label))
+    classes.forEach((c, i) => {
+      const angle = i * (2 * Math.PI / classes.length) - Math.PI / 2
+      const canvas = document.createElement('canvas')
+      canvas.width = 512; canvas.height = 128
+      const ctx = canvas.getContext('2d')!
+      ctx.font = '600 56px system-ui, sans-serif'
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillStyle = c.color
+      ctx.fillText(c.label.toUpperCase(), 256, 64)
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }))
+      const r = SECTOR_RADIUS * 1.55
+      sprite.position.set(Math.cos(angle) * r, Math.sin(angle) * r, 0)
+      sprite.scale.set(360, 90, 1)
+      group.add(sprite)
+    })
+    labelsGroupRef.current = group
+    graph.scene().add(group)
+  }
 
   // Dynamically add nodes and links progressively
   const addNodesProgressively = (nodes: Node[], links: Link[], onComplete?: () => void) => {
@@ -656,6 +716,9 @@ export default function GraphVisualization3DForce({
     console.log(`  • Final links to render: ${links.length}`)
     console.log(`  • Sample nodes:`, nodes.slice(0, 3).map(n => ({ id: n.id, name: n.name, color: n.color })))
     console.log(`  • Sample links:`, links.slice(0, 3).map(l => ({ source: l.source, target: l.target, type: l.type })))
+
+    setPredicates(Array.from(new Set(links.map((l) => predicateOf(l.type)))).sort())
+    placeSectorLabels()
 
     // Only proceed if we have valid data to display
     if (nodes.length === 0 && links.length === 0) {
@@ -899,6 +962,19 @@ export default function GraphVisualization3DForce({
                 </div>
               ))}
             </div>
+            {predicates.length > 0 && (
+              <>
+                <div className="font-medium text-srag-light mt-3 mb-2">Relations</div>
+                <div className="space-y-1">
+                  {predicates.map((p) => (
+                    <div key={p} className="flex items-center">
+                      <div className="w-4 h-0.5 mr-2" style={{ backgroundColor: predicateColor(p) }}></div>
+                      <span className="text-srag-light-muted">{p.toLowerCase().replace(/_/g, ' ')}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
           {/* Mobile: Expandable legend */}
           <div
