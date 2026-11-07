@@ -263,7 +263,8 @@ function CorpusExplorer() {
   const hasAnswer = !!queryAnswer && triples.length > 0
   const catalogue = scope === 'reponse' && hasAnswer
     ? { classes: classesShown, triples }
-    : corpusSchema ?? { classes: classesShown, triples }
+    // Avant l'arrivée du schéma du corpus : rien plutôt qu'un schéma tiré du graphe partiel (« Non typé »)
+    : corpusSchema ?? { classes: [] as Array<[string, number]>, triples: [] as Triple[] }
   const [hoveredClass, setHoveredClass] = useState<string | null>(null)
   const graphFilter = useMemo(
     () => activeTriple ? { relIds: new Set(activeTriple.relIds) } : hoveredClass ? { classes: new Set([hoveredClass]) } : null,
