@@ -57,8 +57,10 @@ export interface Triple {
   relIds: string[]
   /** extraits qui fondent ces relations, avec leur document */
   chunks: Array<{ id: string; book: string }>
-  /** nombre de documents distincts d'où viennent ces relations */
+  /** documents d'où viennent ces relations */
   books: string[]
+  /** nombre de relations par document */
+  byBook: Record<string, number>
 }
 
 /** Identifiant d'une relation : deux prédicats entre les mêmes entités restent deux relations. */
@@ -76,11 +78,11 @@ export function computeTriples(data: { nodes: AnyNode[]; relationships: AnyRel[]
     const s = cls.get(String(r.source)), t = cls.get(String(r.target))
     if (!s || !t) continue
     const k = `${s}|${p}|${t}`
-    const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], chunkSet: new Map<string, string>(), bookSet: new Set<string>() }
+    const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], byBook: {} as Record<string, number>, chunkSet: new Map<string, string>(), bookSet: new Set<string>() }
     tr.n++
     tr.relIds.push(relId(r))
     const book = bookOf(r)
-    if (book) tr.bookSet.add(book)
+    if (book) { tr.bookSet.add(book); tr.byBook[book] = (tr.byBook[book] ?? 0) + 1 }
     for (const c of String(r.properties?.graphml_source_chunks ?? '').split('<SEP>')) if (c) tr.chunkSet.set(c, book)
     out.set(k, tr)
   }
@@ -112,9 +114,9 @@ export function fromSchemaRows(
   for (const r of rows.triples) {
     const s = label(r.s), t = label(r.t), p = predicateOf(r.p)
     const k = `${s}|${p}|${t}`
-    const tr = tm.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], bookSet: new Set<string>() }
+    const tr = tm.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], byBook: {} as Record<string, number>, bookSet: new Set<string>() }
     tr.n += r.n
-    if (r.book) tr.bookSet.add(r.book)
+    if (r.book) { tr.bookSet.add(r.book); tr.byBook[r.book] = (tr.byBook[r.book] ?? 0) + r.n }
     tm.set(k, tr)
   }
   return {

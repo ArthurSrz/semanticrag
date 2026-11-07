@@ -1355,7 +1355,8 @@ function CorpusExplorer() {
                   {structureOpen && (
                     <StructurePanel className="rounded-none border-t-0 max-h-[40vh] overflow-y-auto"
                       triples={triples} registry={displayRegistry}
-                      active={activeTriple} onSelect={setActiveTriple} onOpenChunks={openTripleChunks} />
+                      active={activeTriple} onSelect={setActiveTriple} onOpenChunks={openTripleChunks}
+                      documents={checkedBooks.map(id => ({ id, name: books.find(b => b.id === id)?.name ?? id }))} />
                   )}
                 </div>
               )}

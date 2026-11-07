@@ -9,7 +9,7 @@ import { allowedTriples, isConform, NONCONFORM_COLOR, predicateColor, predicateL
  * classe allume son secteur. La part de relations non typées est un résultat en soi.
  */
 export default function StructurePanel({
-  triples, registry, active, onSelect, onOpenChunks, className = '',
+  triples, registry, active, onSelect, onOpenChunks, className = '', documents,
 }: {
   /** conservé pour compatibilité ; les classes sont nommées et comptées dans le catalogue */
   classes?: Array<[string, number]>
@@ -19,7 +19,10 @@ export default function StructurePanel({
   onSelect: (t: Triple | null) => void
   onOpenChunks?: (t: Triple) => void
   className?: string
+  /** documents cochés : au-delà d'un, une colonne de comptes par document */
+  documents?: Array<{ id: string; name: string }>
 }) {
+  const compare = (documents?.length ?? 0) > 1 ? documents! : null
   const allowed = allowedTriples(registry.ontology)
   const total = triples.reduce((a, t) => a + t.n, 0)
   const nonConform = triples.filter(t => !isConform(t, allowed)).reduce((a, t) => a + t.n, 0)
@@ -36,6 +39,12 @@ export default function StructurePanel({
         </span>
       </div>
 
+      {compare && (
+        <div className="flex justify-end gap-1 px-3 text-[10px] text-srag-muted">
+          {compare.map(d => <span key={d.id} className="w-10 truncate text-right" title={d.name}>{d.name.slice(0, 8)}</span>)}
+          <span className="w-14" /><span className="w-[7.5rem]" />
+        </div>
+      )}
       <div className="max-h-56 overflow-y-auto px-1 pb-1">
         {shown.length === 0 && <p className="px-2 py-2 text-srag-muted">Aucune relation typée par l&apos;ontologie dans ce résultat.</p>}
         {shown.map(t => {
@@ -52,6 +61,17 @@ export default function StructurePanel({
                 <span style={{ color: registry.colors[t.t] }}>{t.t}</span>
               </div>
               <div className="flex items-center gap-2">
+                {compare && (
+                  <span className="flex items-center gap-1 tabular-nums">
+                    {compare.map(d => (
+                      <span key={d.id} className="w-10 text-right" title={d.name}
+                        style={{ opacity: t.byBook?.[d.id] ? 1 : 0.35 }}>{t.byBook?.[d.id] ?? 0}</span>
+                    ))}
+                    <span className="w-14 text-[10px] text-[#E8C872]">
+                      {compare.filter(d => t.byBook?.[d.id]).length > 1 ? 'commun' : ''}
+                    </span>
+                  </span>
+                )}
                 <span className="w-16 h-1.5 rounded bg-srag-dark overflow-hidden">
                   <span className="block h-full" style={{ width: `${(100 * t.n) / max}%`, backgroundColor: predicateColor(t.p) }} />
                 </span>
