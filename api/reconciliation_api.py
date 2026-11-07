@@ -921,6 +921,41 @@ def check_graphrag_connection():
         logger.error(f"GraphRAG connection error: {e}")
         return f"error: {str(e)}"
 
+_schema_cache: Dict[str, Any] = {}
+
+
+@app.route('/graph/schema', methods=['GET'])
+def get_graph_schema():
+    """Schéma instancié du corpus : entités par classe et relations par (classe, prédicat, classe),
+    comptées par document. Une seule requête Cypher agrégée, sans les chunks ; cache 5 minutes.
+    Paramètres : books (ids filesystem séparés par des virgules ; vide = tous), genre."""
+    books = [b for b in request.args.get('books', '').split(',') if b]
+    genre = request.args.get('genre', '')
+    key = f"{genre}|{','.join(sorted(books))}"
+    hit = _schema_cache.get(key)
+    if hit and time.time() - hit['at'] < 300:
+        return jsonify(hit['data'])
+    try:
+        with get_neo4j_driver().session() as session:
+            classes = session.run("""
+                MATCH (e:Entity)
+                WHERE ($books = [] OR e.book_dir IN $books) AND ($genre = '' OR coalesce(e.corpus, '') = $genre)
+                RETURN coalesce(e.entity_type, 'UNKNOWN') AS c, e.book_dir AS book, count(*) AS n
+            """, books=books, genre=genre).data()
+            triples = session.run("""
+                MATCH (a:Entity)-[r]->(b:Entity)
+                WHERE ($books = [] OR r.book_dir IN $books) AND ($genre = '' OR coalesce(a.corpus, '') = $genre)
+                RETURN coalesce(a.entity_type, 'UNKNOWN') AS s, type(r) AS p, coalesce(b.entity_type, 'UNKNOWN') AS t,
+                       r.book_dir AS book, count(*) AS n
+            """, books=books, genre=genre).data()
+        data = {'success': True, 'books': books, 'classes': classes, 'triples': triples}
+        _schema_cache[key] = {'at': time.time(), 'data': data}
+        return jsonify(data)
+    except Exception as e:
+        logger.error(f"/graph/schema: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/graph/nodes', methods=['GET'])
 def get_graph_nodes():
     """
