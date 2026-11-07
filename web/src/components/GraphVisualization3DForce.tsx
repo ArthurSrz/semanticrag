@@ -20,7 +20,7 @@ const sameName = (a: unknown, b: unknown) => nameKey(a) !== '' && nameKey(a) ===
 
 import { useEffect, useRef, useState } from 'react'
 
-import { predicateColor, predicateLabel, predicateOf } from '@/lib/ontology/triples'
+import { isStructural, predicateColor, predicateLabel, predicateOf } from '@/lib/ontology/triples'
 
 /** Classes de l'ontologie disposées en secteurs ; les documents restent au centre. */
 const AUX_LABELS = new Set(['Documents', 'Livres', 'Communautés', 'Extraits'])
@@ -359,7 +359,7 @@ export default function GraphVisualization3DForce({
         graph.linkDirectionalArrowLength(5)
         graph.linkDirectionalArrowRelPos(1)
         graph.linkDirectionalArrowColor((link: any) => predicateColor(link.type))
-        graph.linkLabel((link: any) => predicateLabel(predicateOf(link.type)))
+        graph.linkLabel((link: any) => isStructural(link.type) ? 'extrait de ce document' : predicateLabel(predicateOf(link.type)))
 
         // Configure interactions
         graph.enablePointerInteraction(true)
@@ -473,6 +473,12 @@ export default function GraphVisualization3DForce({
 
         console.log('✅ ForceGraph3D instance created successfully')
         graphRef.current = graph
+        if (containerRef.current && 'ResizeObserver' in window) {
+          new ResizeObserver(([entry]) => {
+            const { width, height } = entry.contentRect
+            if (width && height) { graph.width(width); graph.height(height) }
+          }).observe(containerRef.current)
+        }
         setIsLoading(false)
         setIsGraphReady(true)
 
@@ -913,7 +919,7 @@ export default function GraphVisualization3DForce({
     }
     const fe = focusRef.current
     const focused = fe ? nodes.find((n: any) => sameName(n.name, fe.name) || sameName(n.id, fe.name)) : null
-    const untyped = (l: any) => predicateOf(l.type) === 'RELATED_TO'
+    const untyped = (l: any) => isStructural(l.type) || predicateOf(l.type) === 'RELATED_TO'
     graph.nodeColor((n: any) => n === focused ? '#ffffff' : (!f || kept.has(n.id)) ? n.color : 'rgba(120,120,120,0.15)')
     const size = (n: any) => (sizeByRef.current === 'documents' ? 1.5 * (n.docs || 1) ** 2 : (n.val || 1))
     graph.nodeVal((n: any) => size(n) * (n === focused ? 4 : 1))
@@ -983,11 +989,7 @@ export default function GraphVisualization3DForce({
         </div>
       )}
 
-      <div
-        ref={containerRef}
-        className="w-full h-full"
-        style={{ minHeight: '600px' }}
-      />
+      <div ref={containerRef} className="w-full h-full" />
 
       {/* Info overlay - Hidden on mobile */}
       {reconciliationData && !isLoading && (

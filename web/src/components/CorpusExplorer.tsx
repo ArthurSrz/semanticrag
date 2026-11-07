@@ -1029,7 +1029,7 @@ function CorpusExplorer() {
   }, [selectedBook, mode, multiBook, checkedBooks, displayRegistry])
 
   return (
-    <div className="min-h-screen bg-srag-dark text-srag-light">
+    <div className="h-screen flex flex-col bg-srag-dark text-srag-light">
       {/* Mobile Navigation Menu */}
       <div className={`mobile-nav-menu ${isMobileMenuOpen ? 'open' : ''}`}>
         <div className="flex justify-between items-center mb-8">
@@ -1076,7 +1076,7 @@ function CorpusExplorer() {
       </div>
 
       {/* Header - Responsive: Basile Minimalism with mobile support */}
-      <header className={`p-4 md:p-6 border-b border-srag-border relative transition-all duration-300`}>
+      <header className="shrink-0 p-4 md:p-5 border-b border-srag-border relative">
         <div className="max-w-7xl mx-auto flex items-center gap-3 md:gap-4">
           {/* Mobile Menu Toggle */}
           <button
@@ -1118,7 +1118,7 @@ function CorpusExplorer() {
       </header>
 
       {/* Main Content - Adapts when side panel is open */}
-      <main className={`h-[calc(100vh-80px)] md:h-[calc(100vh-120px)] transition-all duration-300`}>
+      <main className="flex-1 min-h-0">
         <div className="h-full flex flex-col">
           {/* Enhanced Query Bar with Controls - Responsive Basile Minimalism */}
           <div className="p-3 md:p-4 bg-srag-secondary border-b border-srag-border">
@@ -1243,9 +1243,9 @@ function CorpusExplorer() {
           </div>
 
           {/* 3D Force Graph Visualization with Provenance Panel */}
-          <div className="flex-1 flex bg-black relative">
+          <div className="flex-1 min-h-0 min-w-0 flex bg-black relative overflow-hidden">
             {/* Colonne de lecture : la réponse (la page lue) et le catalogue (schéma instancié) */}
-            <aside className="hidden md:flex w-[460px] shrink-0 flex-col border-r border-srag-border bg-srag-dark" data-tour="catalogue">
+            <aside className="hidden md:flex w-[460px] shrink-0 flex-col overflow-hidden border-r border-srag-border bg-srag-dark" data-tour="catalogue">
               {showAnswer && (
                 <section className="flex flex-col max-h-[42vh] shrink-0 border-b border-srag-border" data-tour="reponse">
                   <div className="flex items-center gap-2 px-4 pt-3 pb-1">
@@ -1296,7 +1296,7 @@ function CorpusExplorer() {
             </aside>
 
             {/* Main Graph Container */}
-            <div className="flex-1 bg-black relative" data-tour="graphe">
+            <div className="flex-1 min-w-0 min-h-0 bg-black relative overflow-hidden" data-tour="graphe">
               {/* Hexagonal Processing Indicator - Similar to startup animation */}
               {/* Positioned inside graph container to avoid viewport-relative shifts */}
               {/* Only shows during query processing, NOT during initial graph loading */}

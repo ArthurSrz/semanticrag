@@ -7,11 +7,14 @@ import { normalizeType, type DisplayRegistry } from './registry'
 
 export const UNTYPED = 'RELATED_TO'
 export const UNKNOWN_CLASS = 'Non typé'
+/** Liens techniques du pipeline (document → entité, chunk, communauté) : de la provenance, pas des relations. */
+export const STRUCTURAL = new Set(['CONTAINS_ENTITY', 'HAS_CHUNK', 'EXTRACTED_FROM', 'EXTRAIT_DE', 'HAS_COMMUNITY', 'BELONGS_TO', 'MEMBER_OF', 'SAME_AS'])
+export const isStructural = (type: unknown) => STRUCTURAL.has(String(type || '').trim().toUpperCase())
 
 /** Prédicat de l'ontologie (MAJUSCULES_SOULIGNÉES) ; tout autre libellé (phrase, lien technique) est non typé. */
 export function predicateOf(type: unknown): string {
   const t = String(type || '').trim()
-  return /^[A-Z][A-Z0-9_]*$/.test(t) && !['GRAPHRAG_PATH', 'RELATED', 'CONTAINS_ENTITY', 'HAS_CHUNK', 'EXTRACTED_FROM', 'EXTRAIT_DE'].includes(t)
+  return /^[A-Z][A-Z0-9_]*$/.test(t) && !['GRAPHRAG_PATH', 'RELATED'].includes(t) && !STRUCTURAL.has(t)
     ? t : UNTYPED
 }
 
@@ -63,6 +66,7 @@ export function computeTriples(data: { nodes: AnyNode[]; relationships: AnyRel[]
   const cls = new Map(data.nodes.map(n => [String(n.id), classOf(n, reg)]))
   const out = new Map<string, Triple & { chunkSet: Map<string, string>; bookSet: Set<string> }>()
   for (const r of data.relationships) {
+    if (isStructural(r.type)) continue
     const s = cls.get(String(r.source)), t = cls.get(String(r.target))
     if (!s || !t) continue
     const p = predicateOf(r.type)

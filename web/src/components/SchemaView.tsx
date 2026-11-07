@@ -112,12 +112,13 @@ export default function SchemaView({
       .on('click', (_e, l) => { if (l.triple) cbRef.current.onArcClick?.(isActive(l) ? null : l.triple) })
     link.append('title').text((l) => (l.n ? `${predicateLabel(l.p)} · ${l.n} relation${l.n > 1 ? 's' : ''}` : `${predicateLabel(l.p)} : prévu par l'ontologie, jamais instancié ici`))
 
-    const labelG = g.append('g').selectAll('g').data(links.filter((l) => l.n > 0)).join('g')
+    const labelled = new Set(links.filter((l) => l.n > 0).sort((a, b) => b.n - a.n).slice(0, 14))
+    const labelG = g.append('g').selectAll('g').data(links.filter((l) => labelled.has(l))).join('g')
       .style('pointer-events', 'none').attr('opacity', dim)
     labelG.append('rect').attr('fill', '#0b0b0c').attr('fill-opacity', 0.85).attr('rx', 3)
     labelG.append('text')
       .text((l) => `${predicateLabel(l.p)} · ${l.n}`)
-      .attr('font-size', 13).attr('font-weight', 600)
+      .attr('font-size', 12).attr('font-weight', 600)
       .attr('fill', stroke).attr('text-anchor', 'middle').attr('dy', 4)
     labelG.each(function () {
       const t = d3.select(this).select<SVGTextElement>('text').node()!.getBBox()
@@ -149,7 +150,7 @@ export default function SchemaView({
       .force('x', d3.forceX(W / 2).strength(0.06))
       .force('y', d3.forceY(H / 2).strength(0.08))
       .force('collide', d3.forceCollide<N>((d) => radius(d) + 40))
-      .on('tick', () => {
+    const render = () => {
         link.attr('d', (l) => {
           const s = l.source as N, t = l.target as N
           if (s === t) { const r = radius(s); return `M${s.x! - 4},${s.y! - r}A${r * 0.6},${r * 0.6} 0 1,1 ${s.x! + 4},${s.y! - r}` }
@@ -171,7 +172,8 @@ export default function SchemaView({
           return `translate(${mx - (dy / dist) * off},${my + (dx / dist) * off})`
         })
         node.attr('transform', (d) => `translate(${d.x},${d.y})`)
-      })
+    }
+    sim.on('tick', render)
     const fit = (animate: boolean) => {
       const box = g.node()?.getBBox()
       if (!box || !box.width) return
@@ -181,10 +183,11 @@ export default function SchemaView({
     }
     // Disposition calculée d'un coup (pas d'attente), puis la simulation ne fait que détendre.
     sim.stop()
-    for (let i = 0; i < 200; i++) sim.tick()
-    sim.alpha(0.15).restart()
+    for (let i = 0; i < 250; i++) sim.tick()
+    render()
+    fit(false)
+    sim.alpha(0.1).restart()
     sim.on('end', () => fit(true))
-    requestAnimationFrame(() => fit(false))
     restyleRef.current = () => {
       link.attr('stroke-opacity', dim)
       labelG.attr('opacity', dim)
