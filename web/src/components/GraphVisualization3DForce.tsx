@@ -834,7 +834,7 @@ export default function GraphVisualization3DForce({
       {isLoading && (
         <div className="absolute inset-0 flex items-center justify-center text-srag-light">
           <div className="text-center">
-            <div className="text-2xl mb-2 text-srag-light">Initializing...</div>
+            <div className="text-2xl mb-2 text-srag-light">Initialisation…</div>
             <div className="text-srag-light-muted">Initialisation du graphe 3D...</div>
           </div>
         </div>
@@ -880,7 +880,7 @@ export default function GraphVisualization3DForce({
         <div className="absolute top-2 right-2 md:top-4 md:right-4 bg-srag-secondary border border-srag-border p-2 md:p-3 rounded-srag-md text-xs">
           {/* Desktop: Full legend */}
           <div className="hidden md:block">
-            <div className="font-medium text-srag-light mb-2">Legend</div>
+            <div className="font-medium text-srag-light mb-2">Légende</div>
             <div className="space-y-1">
               {(registry?.legend ?? [
                 { label: 'Personnes', color: '#ff4757' }, { label: 'Lieux', color: '#00d2d3' },
@@ -969,7 +969,7 @@ export default function GraphVisualization3DForce({
           <div className="font-medium text-srag-light mb-1">Relation</div>
           <div className="space-y-1">
             <div>
-              <span className="text-srag-muted">Type:</span>
+              <span className="text-srag-muted">Type :</span>
               <span className="text-srag-light ml-1">{hoveredLink.type || hoveredLink.relation}</span>
             </div>
             <div className="text-srag-light-muted text-xs">
@@ -979,7 +979,7 @@ export default function GraphVisualization3DForce({
             </div>
           </div>
           <div className="border-t border-srag-border mt-2 pt-2 text-srag-muted text-xs">
-            Click to pin
+            Cliquer pour épingler
           </div>
         </div>
       )}
@@ -997,12 +997,12 @@ export default function GraphVisualization3DForce({
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 bg-srag-accent rounded-full" />
-              <span className="font-medium text-srag-light">Pinned Relation</span>
+              <span className="font-medium text-srag-light">Relation épinglée</span>
             </div>
             <button
               onClick={() => setPinnedLink(null)}
               className="text-srag-muted hover:text-srag-light p-1"
-              title="Unpin"
+              title="Désépingler"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1013,13 +1013,13 @@ export default function GraphVisualization3DForce({
           <div className="space-y-2">
             {/* Relation type */}
             <div className="p-2 bg-srag-dark rounded-srag-sm">
-              <span className="text-srag-muted">Type:</span>
+              <span className="text-srag-muted">Type :</span>
               <span className="text-srag-light ml-2 font-medium">{pinnedLink.type || pinnedLink.relation}</span>
             </div>
 
             {/* Source → Target */}
             <div>
-              <span className="text-srag-muted">Between:</span>
+              <span className="text-srag-muted">Entre :</span>
               <div className="text-srag-light mt-1">
                 {typeof pinnedLink.source === 'object' ? (pinnedLink.source as any)?.name || (pinnedLink.source as any)?.id || 'Unknown' : pinnedLink.source}
                 <span className="text-srag-muted mx-2">→</span>
@@ -1030,19 +1030,19 @@ export default function GraphVisualization3DForce({
             {pinnedLink.has_graphml_metadata && (
               <>
                 <div className="border-t border-srag-border pt-2 mt-2">
-                  <div className="text-srag-accent text-xs font-medium mb-2">GraphML Metadata</div>
+                  <div className="text-srag-accent text-xs font-medium mb-2">Métadonnées du graphe</div>
                 </div>
 
                 {pinnedLink.graphml_weight && (
                   <div>
-                    <span className="text-srag-muted">Weight:</span>
+                    <span className="text-srag-muted">Poids :</span>
                     <span className="text-srag-light ml-2 font-mono">{pinnedLink.graphml_weight.toFixed(2)}</span>
                   </div>
                 )}
 
                 {pinnedLink.graphml_description && (
                   <div>
-                    <span className="text-srag-muted">Description:</span>
+                    <span className="text-srag-muted">Description :</span>
                     <div className="text-srag-light-muted mt-1 text-xs leading-relaxed p-2 bg-srag-dark rounded-srag-sm">
                       {pinnedLink.graphml_description}
                     </div>
@@ -1052,7 +1052,7 @@ export default function GraphVisualization3DForce({
                 {pinnedLink.graphml_source_chunks && (
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-srag-muted">Source Text:</span>
+                      <span className="text-srag-muted">Texte source :</span>
                       <button
                         onClick={() => handleSourceNavigation(
                           pinnedLink.graphml_source_chunks!,
@@ -1064,7 +1064,7 @@ export default function GraphVisualization3DForce({
                           }
                         )}
                         className="srag-btn-primary text-xs px-2 py-1"
-                        title="Open full source text"
+                        title="Ouvrir le texte source complet"
                       >
                         Read Source
                       </button>
@@ -1077,7 +1077,7 @@ export default function GraphVisualization3DForce({
 
                 {pinnedLink.graphml_order && pinnedLink.graphml_order > 0 && (
                   <div>
-                    <span className="text-srag-muted">Order:</span>
+                    <span className="text-srag-muted">Ordre :</span>
                     <span className="text-srag-light ml-2">{pinnedLink.graphml_order}</span>
                   </div>
                 )}
@@ -1093,7 +1093,7 @@ export default function GraphVisualization3DForce({
 
           {/* Footer hint */}
           <div className="border-t border-srag-border mt-3 pt-2 text-srag-muted text-xs">
-            Click another relation or X to close
+            Cliquer une autre relation, ou X pour fermer
           </div>
         </div>
       )}

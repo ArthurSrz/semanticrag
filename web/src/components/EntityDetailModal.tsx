@@ -689,7 +689,7 @@ export default function EntityDetailModal({
           <button
             onClick={onClose}
             className="srag-btn-ghost ml-2 p-2 touch-target flex items-center justify-center"
-            aria-label="Close panel"
+            aria-label="Fermer la fiche"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -704,14 +704,14 @@ export default function EntityDetailModal({
           <div className="flex items-center justify-center py-8">
             <div className="text-center">
               <div className="text-2xl mb-2 animate-pulse text-srag-light">...</div>
-              <p className="text-srag-muted text-sm">Loading entity details...</p>
+              <p className="text-srag-muted text-sm">Chargement de la fiche…</p>
             </div>
           </div>
         )}
 
         {!loading && !entity && (
           <div className="p-3 bg-srag-dark border border-srag-border rounded-srag-sm text-srag-light-muted">
-            <p className="font-medium">Entity not found</p>
+            <p className="font-medium">Entité introuvable</p>
             <p className="text-xs mt-1">The entity with ID {entityId} was not found in the graph data.</p>
           </div>
         )}
@@ -722,7 +722,7 @@ export default function EntityDetailModal({
             {bookRelationships.length > 0 && (
               <div>
                 <h3 className="text-xs font-medium text-srag-muted uppercase mb-2">
-                  Appears in {bookRelationships.length} {bookRelationships.length === 1 ? 'Book' : 'Books'}
+                  Présente dans {bookRelationships.length} document{bookRelationships.length === 1 ? '' : 's'}
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {bookRelationships.map((book) => (
@@ -741,7 +741,7 @@ export default function EntityDetailModal({
             {entity.properties && Object.keys(entity.properties).length > 0 && (
               <div>
                 <h3 className="text-xs font-medium text-srag-muted uppercase mb-2">
-                  Properties
+                  Propriétés
                 </h3>
                 <div className="space-y-2">
                   {filterPropertiesForDisplay(entity.properties).map(([key, value]) => (
@@ -764,7 +764,7 @@ export default function EntityDetailModal({
             {relationships.length > 0 && (
               <div>
                 <h3 className="text-xs font-medium text-srag-muted uppercase mb-2">
-                  Relationships ({relationships.length})
+                  Relations ({relationships.length})
                 </h3>
                 <div className="space-y-2">
                   {relationships.map((rel, index) => {
@@ -844,12 +844,12 @@ export default function EntityDetailModal({
                       )}
                       {fetchingChunks && (
                         <span className="ml-2 text-xs text-srag-light-muted animate-pulse">
-                          Loading full text...
+                          Chargement du texte complet…
                         </span>
                       )}
                     </h3>
                     <div className="text-xs text-srag-muted mb-3">
-                      Original text from the books where this entity appears
+                      Passages des documents où cette entité apparaît
                     </div>
 
                     {/* Group by book for multi-book entities */}
@@ -895,12 +895,12 @@ export default function EntityDetailModal({
                                           </span>
                                           {chunk.isChunkId && chunk.bookId && (
                                             <span className="text-xs px-2 py-0.5 bg-yellow-900/50 text-yellow-300 rounded animate-pulse">
-                                              Loading...
+                                              Chargement…
                                             </span>
                                           )}
                                           {chunk.isChunkId && !chunk.bookId && (
                                             <span className="text-xs px-2 py-0.5 bg-red-900/50 text-red-300 rounded">
-                                              Unavailable
+                                              Indisponible
                                             </span>
                                           )}
                                         </div>
@@ -915,11 +915,11 @@ export default function EntityDetailModal({
                                       <div className={`px-3 pb-3 text-sm text-srag-light leading-relaxed ${!isExpanded && hasLongText ? 'max-h-20 overflow-hidden relative' : ''}`}>
                                         {chunk.isChunkId && !chunk.bookId ? (
                                           <div className="italic text-srag-muted text-xs">
-                                            Book not available locally
+                                            Document indisponible
                                           </div>
                                         ) : chunk.isChunkId ? (
                                           <div className="italic text-srag-muted text-xs">
-                                            Loading...
+                                            Chargement…
                                           </div>
                                         ) : (
                                           <HighlightedText
@@ -978,12 +978,12 @@ export default function EntityDetailModal({
                                   )}
                                   {chunk.isChunkId && chunk.bookId && (
                                     <span className="text-xs px-2 py-0.5 bg-yellow-900/50 text-yellow-300 rounded animate-pulse">
-                                      Loading...
+                                      Chargement…
                                     </span>
                                   )}
                                   {chunk.isChunkId && !chunk.bookId && (
                                     <span className="text-xs px-2 py-0.5 bg-red-900/50 text-red-300 rounded">
-                                      Unavailable
+                                      Indisponible
                                     </span>
                                   )}
                                 </div>
@@ -998,11 +998,11 @@ export default function EntityDetailModal({
                               <div className={`px-3 pb-3 text-sm text-srag-light leading-relaxed ${!isExpanded && hasLongText ? 'max-h-20 overflow-hidden relative' : ''}`}>
                                 {chunk.isChunkId && !chunk.bookId ? (
                                   <div className="italic text-srag-muted text-xs">
-                                    Book not available locally
+                                    Document indisponible
                                   </div>
                                 ) : chunk.isChunkId ? (
                                   <div className="italic text-srag-muted text-xs">
-                                    Loading...
+                                    Chargement…
                                   </div>
                                 ) : (
                                   <HighlightedText
@@ -1030,7 +1030,7 @@ export default function EntityDetailModal({
 
               {chunks.length === 0 && (
                 <div className="p-4 bg-gray-900/50 border border-gray-700 rounded text-gray-400 text-sm">
-                  <p className="font-medium">No source chunks found</p>
+                  <p className="font-medium">Aucun passage source trouvé</p>
                   <p className="text-xs mt-1">
                     This entity has {relationships.length} relationship{relationships.length !== 1 ? 's' : ''},
                     but no source text chunks are attached to them.
@@ -1054,7 +1054,7 @@ export default function EntityDetailModal({
           onClick={onClose}
           className="srag-btn-secondary text-sm min-h-touch px-4"
         >
-          Close
+          Fermer
         </button>
       </div>
     </div>

@@ -18,6 +18,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as d3 from 'd3'
 import ExtractionPreview from './ExtractionPreview'
 import ExtractionCorrections from './ExtractionCorrections'
+import GuidedTour, { type TourStep } from './GuidedTour'
+
+const ONTOLOGY_TOUR: TourStep[] = [
+  { title: 'L’éditeur d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes : des classes d’entités (Acteur, Activité…) et les relations permises entre elles.' },
+  { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche pour la modifier à droite. Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer, « Recentrer » pour tout voir. Les classes sans relation peuvent être masquées. Export SVG, PNG ou JSON en haut à droite.' },
+  { target: 'edition', title: 'Modifier et enregistrer', text: '« + Classe », « + Relation » (choisissez la classe de départ puis la cible). Indiquez votre nom et pourquoi vous modifiez, puis « Enregistrer ». « Stabiliser » fige la version ; « Dériver » en crée une nouvelle à partir de celle-ci.' },
+  { target: 'test', title: 'Tester sur un extrait', text: 'Choisissez un document et lancez le test : le modèle extrait entités et relations d’un passage avec l’ontologie affichée, enregistrée ou non. Relancez après une modification pour voir l’avant / après.' },
+  { target: 'corrections', title: 'Corriger l’extraction', text: 'Sous le graphe extrait : renommez une entité, changez sa classe ou le prédicat d’une relation, supprimez ce qui est faux, puis « Relancer avec ces corrections ». Une correction de prédicat peut devenir un exemple de la relation.' },
+  { target: 'evaluations', title: 'Évaluer', text: 'Les questions de recherche mesurent ce que chaque version permet de répondre ; comparez les versions ici.' },
+  { target: 'versions', title: 'Les versions', text: 'Toutes les versions et leurs enregistrements successifs : ouvrez-en une pour la consulter ou la restaurer.' },
+]
 import OntologyMini from './OntologyMini'
 import {
   Ontology,
@@ -751,7 +762,8 @@ export default function OntologyEditor({
             <span className="text-xs text-slate-500">derivee de v{onto.parent}</span>
           )}
 
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap gap-2" data-tour="edition">
+            <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-slate-300 text-slate-700 hover:bg-slate-100" />
             <button onClick={addClass} disabled={readOnly}
               className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
               + Classe
@@ -826,7 +838,7 @@ export default function OntologyEditor({
           </div>
         </div>
 
-        <div className="relative">
+        <div className="relative" data-tour="schema">
           <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             className="w-full rounded-lg border border-slate-200 bg-white" />
           <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-slate-700 shadow-sm">
@@ -925,7 +937,7 @@ export default function OntologyEditor({
       </div>
 
       <aside className="w-full space-y-4 lg:w-96">
-        <section ref={versionsRef} className="rounded-lg border border-slate-200 bg-white p-4">
+        <section ref={versionsRef} data-tour="versions" className="rounded-lg border border-slate-200 bg-white p-4">
           <h3 className="mb-1 text-sm font-semibold">Versions</h3>
           <p className="mb-3 text-xs text-slate-500">
             Une version regroupe ses enregistrements successifs. Ouvrez une version pour l&apos;afficher,
@@ -1184,7 +1196,7 @@ export default function OntologyEditor({
           </section>
         )}
 
-        <section ref={testRef} className="rounded-lg border border-slate-200 bg-white p-4">
+        <section ref={testRef} data-tour="test" className="rounded-lg border border-slate-200 bg-white p-4">
           <h3 className="mb-1 text-sm font-semibold">Tester sur un extrait</h3>
           <p className="mb-2 text-xs text-slate-500">
             Envoie l&apos;ontologie affichee (meme non enregistree) au modele sur un passage
@@ -1304,7 +1316,7 @@ export default function OntologyEditor({
           )}
         </section>
 
-        <section ref={evalRef} className="rounded-lg border border-slate-200 bg-white p-4">
+        <section ref={evalRef} data-tour="evaluations" className="rounded-lg border border-slate-200 bg-white p-4">
           <h3 className="mb-1 text-sm font-semibold">Evaluation de la v{onto.version}</h3>
           <p className="mb-2 text-xs text-slate-500">
             Plusieurs passages sur le meme extrait, agreges par revision : seul un ecart qui se repete est

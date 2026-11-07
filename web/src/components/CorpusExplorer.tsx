@@ -95,6 +95,17 @@ import { GraphErrorBoundary } from './GraphErrorBoundary'
 import QueryInterface from './QueryInterface'
 import HighlightedText from './HighlightedText'
 import DocumentPicker from './DocumentPicker'
+import GuidedTour, { type TourStep } from './GuidedTour'
+
+const EXPLORER_TOUR: TourStep[] = [
+  { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
+  { target: 'documents', title: 'Choisir les documents', text: 'Cochez un document ou plusieurs (sous-corpus). Avec plusieurs documents, chacun donne sa réponse. Le choix est gardé dans l’adresse de la page : ouvrez deux fenêtres pour comparer deux sous-corpus.' },
+  { target: 'question', title: 'Poser une question', text: 'Tapez votre question puis Entrée. Exemple : « Quelles relations entre les acteurs dans cet entretien ? »' },
+  { target: 'mode', title: 'Ascendant ou descendant', text: 'Ascendant part des entités précises du texte (questions factuelles) ; descendant part des grands thèmes du graphe (questions de synthèse).' },
+  { target: 'graphe', title: 'Lire le graphe', text: 'Chaque couleur est une classe de l’ontologie (voir la légende). Glisser pour tourner, molette pour zoomer, « Recentrer » pour tout voir. Cliquer une relation montre le passage du texte qui la fonde ; « PNG » enregistre la vue.' },
+  { target: 'reponse', title: 'La réponse et ses sources', text: 'Les entités du graphe sont colorées dans le texte, avec leur classe entre parenthèses. Survolez-en une : son nœud s’allume dans le graphe. Cliquez : sa fiche s’ouvre à droite. « Exporter » enregistre la réponse avec ses entités et relations.' },
+  { target: 'ontologie', title: 'L’ontologie', text: 'Les classes et relations que l’extraction cherche dans les textes. L’éditeur permet de les modifier et de les tester sur un extrait.' },
+]
 import LoadingWheel3D from './LoadingWheel3D'
 import { useDisplayRegistry } from '@/lib/ontology/registry'
 
@@ -1043,9 +1054,10 @@ function CorpusExplorer() {
               {APP_SUBTITLE}
             </p>
           </div>
+          <GuidedTour id="explorateur" steps={EXPLORER_TOUR} className="ml-auto flex-shrink-0 border-srag-border text-srag-light hover:bg-srag-secondary" />
           {ONTOLOGY_EDITOR_ENABLED && (
-            <a href="/ontologie"
-              className="ml-auto flex-shrink-0 rounded-srag-md border border-srag-border px-3 py-1.5 text-xs md:text-sm text-srag-light hover:bg-srag-secondary"
+            <a href="/ontologie" data-tour="ontologie"
+              className="flex-shrink-0 rounded-srag-md border border-srag-border px-3 py-1.5 text-xs md:text-sm text-srag-light hover:bg-srag-secondary"
               title="Editer l'ontologie qui pilote l'extraction">
               Ontologie{displayRegistry.version ? ` v${displayRegistry.version}` : ''}
             </a>
@@ -1073,6 +1085,7 @@ function CorpusExplorer() {
                     placeholder="Posez une question..."
                     disabled={isProcessing}
                     id="search-input"
+                    data-tour="question"
                     className="srag-input flex-1 disabled:opacity-50 text-base"
                     onKeyPress={(e) => {
                       if (e.key === 'Enter' && !isProcessing) {
@@ -1107,7 +1120,7 @@ function CorpusExplorer() {
                 </div>
 
                 {/* Desktop-only: Mode Toggle */}
-                <div className="hidden md:flex gap-1 bg-srag-dark rounded-srag-sm p-1 border border-srag-border">
+                <div data-tour="mode" className="hidden md:flex gap-1 bg-srag-dark rounded-srag-sm p-1 border border-srag-border">
                   <button
                     onClick={() => setMode('local')}
                     disabled={isProcessing}
@@ -1157,7 +1170,7 @@ function CorpusExplorer() {
           {/* 3D Force Graph Visualization with Provenance Panel */}
           <div className="flex-1 flex bg-black relative">
             {/* Main Graph Container */}
-            <div className="flex-1 bg-black relative">
+            <div className="flex-1 bg-black relative" data-tour="graphe">
               {/* Hexagonal Processing Indicator - Similar to startup animation */}
               {/* Positioned inside graph container to avoid viewport-relative shifts */}
               {/* Only shows during query processing, NOT during initial graph loading */}
@@ -1392,6 +1405,7 @@ function CorpusExplorer() {
       {/* Answer Panel - Responsive: Resizable bottom sheet on mobile, side panel on desktop */}
       {showAnswer && (
         <div
+          data-tour="reponse"
           className="srag-panel fixed bottom-0 left-0 right-0 md:bottom-4 md:left-4 md:right-auto w-full md:w-[400px] md:max-h-[45vh] overflow-hidden text-srag-light shadow-srag-lg z-30 rounded-t-2xl md:rounded-srag-md safe-area-bottom flex flex-col"
           style={{
             height: typeof window !== 'undefined' && window.innerWidth < 768 ? `${answerPanelHeight}vh` : undefined,
