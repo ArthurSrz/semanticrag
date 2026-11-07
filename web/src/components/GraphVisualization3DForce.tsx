@@ -654,7 +654,8 @@ export default function GraphVisualization3DForce({
     const allValidLinks = reconciliationData.relationships
       .filter(rel => {
         if (!rel || !rel.source || !rel.target) return false
-        return !isStructural(rel.type)
+        // ni les liens techniques, ni les relations sans prédicat de l'ontologie
+        return !isStructural(rel.type) && predicateOf(rel.type) !== 'RELATED_TO'
       })
       .map(rel => ({
         id: `${rel.id ?? `${rel.source}->${rel.target}`}#${predicateOf(rel.type)}`,

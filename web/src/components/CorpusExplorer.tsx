@@ -98,7 +98,7 @@ import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
 import StructurePanel from './StructurePanel'
 import SchemaView from './SchemaView'
-import { classCounts, computeTriples, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
+import { classCounts, computeTriples, countUntyped, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
   { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
@@ -1278,7 +1278,7 @@ function CorpusExplorer() {
                 </div>
                 <p className="px-4 pb-1 text-[11px] text-srag-muted">
                   {scope === 'corpus' || triples.length === 0
-                    ? `${checkedBooks.length} document${checkedBooks.length > 1 ? 's' : ''} · ${catalogue.classes.reduce((a, c) => a + c[1], 0)} entités · ${catalogue.triples.filter(t => t.p !== 'RELATED_TO').reduce((a, t) => a + t.n, 0)} relations typées`
+                    ? `${checkedBooks.length} document${checkedBooks.length > 1 ? 's' : ''} · ${catalogue.classes.reduce((a, c) => a + c[1], 0)} entités · ${catalogue.triples.reduce((a, t) => a + t.n, 0)} relations`
                     : 'L’ontologie telle que cette réponse l’active : cliquer un arc filtre les entités.'}
                 </p>
                 <div className="flex-1 min-h-0">
@@ -1332,8 +1332,12 @@ function CorpusExplorer() {
                     className="w-full flex items-center justify-between border-t border-srag-border bg-srag-secondary/95 px-4 py-1.5 text-xs text-srag-light-muted hover:text-srag-light">
                     <span>
                       <span className="font-medium text-srag-light">Structure révélée</span>
-                      {' · '}{triples.filter(t => t.p !== 'RELATED_TO').reduce((a, t) => a + t.n, 0)} relations typées
-                      {' · '}{triples.filter(t => t.p === 'RELATED_TO').reduce((a, t) => a + t.n, 0)} non typées
+                      {' · '}{triples.reduce((a, t) => a + t.n, 0)} relations de l'ontologie
+                      {reconciliationData && countUntyped(reconciliationData) > 0 && (
+                        <span className="text-srag-muted" title="Relations extraites sans prédicat de l'ontologie : non affichées">
+                          {' · '}{countUntyped(reconciliationData)} hors ontologie, non affichées
+                        </span>
+                      )}
                       {activeTriple && <span className="ml-2 text-[#E8C872]">filtre : {activeTriple.s} ─{predicateLabel(activeTriple.p)}→ {activeTriple.t}</span>}
                     </span>
                     <span>{structureOpen ? '▾' : '▴'}</span>

@@ -67,9 +67,10 @@ export function computeTriples(data: { nodes: AnyNode[]; relationships: AnyRel[]
   const out = new Map<string, Triple & { chunkSet: Map<string, string>; bookSet: Set<string> }>()
   for (const r of data.relationships) {
     if (isStructural(r.type)) continue
+    const p = predicateOf(r.type)
+    if (p === UNTYPED) continue // hors ontologie : comptée par countUntyped, jamais affichée comme relation
     const s = cls.get(String(r.source)), t = cls.get(String(r.target))
     if (!s || !t) continue
-    const p = predicateOf(r.type)
     const k = `${s}|${p}|${t}`
     const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], chunkSet: new Map<string, string>(), bookSet: new Set<string>() }
     tr.n++
@@ -117,3 +118,7 @@ export function fromSchemaRows(
     triples: Array.from(tm.values()).map(({ bookSet, ...tr }) => ({ ...tr, books: Array.from(bookSet) })).sort((a, b) => b.n - a.n),
   }
 }
+
+/** Relations extraites sans prédicat de l'ontologie : un chiffre de qualité d'extraction, pas des relations à montrer. */
+export const countUntyped = (data: { relationships: Array<{ type?: string }> }) =>
+  data.relationships.filter(r => !isStructural(r.type) && predicateOf(r.type) === UNTYPED).length

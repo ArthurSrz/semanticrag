@@ -1,8 +1,7 @@
 'use client'
 
-import { useState } from 'react'
 import type { DisplayRegistry } from '@/lib/ontology/registry'
-import { predicateColor, predicateLabel, UNTYPED, type Triple } from '@/lib/ontology/triples'
+import { predicateColor, predicateLabel, type Triple } from '@/lib/ontology/triples'
 
 /**
  * « Structure révélée » : les classes instanciées et les triples (classe, prédicat, classe)
@@ -21,13 +20,9 @@ export default function StructurePanel({
   onOpenChunks?: (t: Triple) => void
   className?: string
 }) {
-  const [showUntyped, setShowUntyped] = useState(false)
-  const typed = triples.filter(t => t.p !== UNTYPED)
-  const untyped = triples.filter(t => t.p === UNTYPED)
   const total = triples.reduce((a, t) => a + t.n, 0)
-  const untypedN = untyped.reduce((a, t) => a + t.n, 0)
-  const max = Math.max(1, ...typed.map(t => t.n))
-  const shown = showUntyped ? [...typed, ...untyped] : typed
+  const max = Math.max(1, ...triples.map(t => t.n))
+  const shown = triples
   const key = (t: Triple) => `${t.s}|${t.p}|${t.t}`
 
   return (
@@ -69,12 +64,6 @@ export default function StructurePanel({
         })}
       </div>
 
-      {untypedN > 0 && (
-        <label className="flex items-center gap-2 border-t border-srag-border px-3 py-2 text-srag-muted cursor-pointer">
-          <input type="checkbox" checked={showUntyped} onChange={e => setShowUntyped(e.target.checked)} />
-          afficher les {untypedN} relations non typées ({Math.round((100 * untypedN) / total)} % du résultat)
-        </label>
-      )}
     </div>
   )
 }
