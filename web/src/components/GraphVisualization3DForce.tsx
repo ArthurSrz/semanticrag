@@ -20,19 +20,8 @@ const sameName = (a: unknown, b: unknown) => nameKey(a) !== '' && nameKey(a) ===
 
 import { useEffect, useRef, useState } from 'react'
 
-/** Couleur stable par prédicat (ordre d'apparition), lisible sur fond noir. */
-const PREDICATE_PALETTE = ['#f28e2b', '#4e79a7', '#59a14f', '#e15759', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac']
-const predicateColors = new Map<string, string>()
-/** Un prédicat de l'ontologie est en MAJUSCULES_SOULIGNÉES ; tout autre libellé (phrase, chemin) est une relation non typée. */
-const predicateOf = (type: unknown) => {
-  const t = String(type || '').trim()
-  return /^[A-Z][A-Z0-9_]*$/.test(t) && !['GRAPHRAG_PATH', 'RELATED', 'CONTAINS_ENTITY', 'HAS_CHUNK', 'EXTRACTED_FROM'].includes(t) ? t : 'RELATED_TO'
-}
-const predicateColor = (type: unknown) => {
-  const t = predicateOf(type)
-  if (!predicateColors.has(t)) predicateColors.set(t, t === 'RELATED_TO' ? '#555555' : PREDICATE_PALETTE[predicateColors.size % PREDICATE_PALETTE.length])
-  return predicateColors.get(t)!
-}
+import { predicateColor, predicateLabel, predicateOf } from '@/lib/ontology/triples'
+
 /** Classes de l'ontologie disposées en secteurs ; les documents restent au centre. */
 const AUX_LABELS = new Set(['Documents', 'Livres', 'Communautés', 'Extraits'])
 const SECTOR_RADIUS = 650
@@ -140,6 +129,8 @@ interface GraphVisualization3DForceProps {
   sidePanelOpen?: boolean
   /** Entité à allumer dans le graphe (survol d'une mention dans la réponse) ; `fly` y amène la caméra. */
   focusEntity?: { name: string; fly?: boolean } | null
+  /** Mise en avant d'un sous-ensemble : relations (par id) ou classes ; le reste est estompé, jamais masqué. */
+  filter?: { relIds?: Set<string>; classes?: Set<string> } | null
 }
 
 export default function GraphVisualization3DForce({
@@ -153,15 +144,14 @@ export default function GraphVisualization3DForce({
   sidePanelOpen = false,
   registry,
   focusEntity = null,
+  filter = null,
 }: GraphVisualization3DForceProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<any>(null)
   const registryRef = useRef<DisplayRegistry | undefined>(registry)
   registryRef.current = registry
   const labelsGroupRef = useRef<any>(null) // étiquettes de secteur (classes) dans la scène
-  const [predicates, setPredicates] = useState<string[]>([])
   const fitPendingRef = useRef(false) // recadrer quand la simulation se pose après un chargement
-  const baseNodeColorRef = useRef<any>(null) // accesseur de couleur avant la mise en avant d'un nœud
   const mousePosRef = useRef({ x: 0, y: 0 })  // Ref to avoid stale closure in click handler
   const [isLoading, setIsLoading] = useState(true)
   const [isGraphReady, setIsGraphReady] = useState(false)
@@ -339,7 +329,7 @@ export default function GraphVisualization3DForce({
         graph.linkDirectionalArrowLength(5)
         graph.linkDirectionalArrowRelPos(1)
         graph.linkDirectionalArrowColor((link: any) => predicateColor(link.type))
-        graph.linkLabel((link: any) => predicateOf(link.type).toLowerCase().replace(/_/g, ' '))
+        graph.linkLabel((link: any) => predicateLabel(predicateOf(link.type)))
 
         // Configure interactions
         graph.enablePointerInteraction(true)
@@ -626,6 +616,7 @@ export default function GraphVisualization3DForce({
         return true
       })
       .map(rel => ({
+        id: rel.id ?? `${rel.source}->${rel.target}`,
         source: String(rel.source),
         target: String(rel.target),
         type: rel.type || 'RELATED',
@@ -717,7 +708,6 @@ export default function GraphVisualization3DForce({
     console.log(`  • Sample nodes:`, nodes.slice(0, 3).map(n => ({ id: n.id, name: n.name, color: n.color })))
     console.log(`  • Sample links:`, links.slice(0, 3).map(l => ({ source: l.source, target: l.target, type: l.type })))
 
-    setPredicates(Array.from(new Set(links.map((l) => predicateOf(l.type)))).sort())
     placeSectorLabels()
 
     // Only proceed if we have valid data to display
@@ -844,29 +834,43 @@ export default function GraphVisualization3DForce({
       }
 
       console.log('✅ GraphRAG animation completed')
+      applyStyles()
     }
 
     animatePhases()
   }, [debugInfo])
 
-  // Mise en avant d'une entité citée dans la réponse : le nœud s'allume, la caméra y va sur demande
-  useEffect(() => {
+  // Style courant = couleurs de base, estompage hors filtre, nœud en avant. Recalculé à chaque changement.
+  const filterRef = useRef(filter)
+  const focusRef = useRef(focusEntity)
+  const applyStyles = () => {
     const graph = graphRef.current
     if (!graph) return
-    if (!focusEntity) {
-      if (baseNodeColorRef.current) graph.nodeColor(baseNodeColorRef.current)
-      baseNodeColorRef.current = null
-      return
+    const f = filterRef.current
+    const { nodes = [], links = [] } = graph.graphData()
+    const endId = (v: any) => (typeof v === 'object' ? v.id : v)
+    const keepLink = (l: any) => !f
+      || (f.relIds ? f.relIds.has(l.id) : true)
+      && (f.classes ? f.classes.has(l.source?.group) && f.classes.has(l.target?.group) : true)
+    const kept = new Set<string>()
+    if (f) {
+      if (f.classes) nodes.forEach((n: any) => { if (f.classes!.has(n.group)) kept.add(n.id) })
+      links.forEach((l: any) => { if (keepLink(l)) { kept.add(endId(l.source)); kept.add(endId(l.target)) } })
     }
-    const node = (graph.graphData().nodes || []).find(
-      (n: any) => sameName(n.name, focusEntity.name) || sameName(n.id, focusEntity.name))
-    if (!node) return
-    if (!baseNodeColorRef.current) baseNodeColorRef.current = graph.nodeColor()
-    const base = baseNodeColorRef.current
-    graph.nodeColor((n: any) => n === node ? '#ffffff' : (typeof base === 'function' ? base(n) : n.color))
-    if (focusEntity.fly && node.x !== undefined) {
+    const fe = focusRef.current
+    const focused = fe ? nodes.find((n: any) => sameName(n.name, fe.name) || sameName(n.id, fe.name)) : null
+    graph.nodeColor((n: any) => n === focused ? '#ffffff' : (!f || kept.has(n.id)) ? n.color : 'rgba(120,120,120,0.15)')
+    graph.linkColor((l: any) => keepLink(l) ? predicateColor(l.type) : 'rgba(80,80,80,0.08)')
+    graph.linkDirectionalArrowColor((l: any) => keepLink(l) ? predicateColor(l.type) : 'rgba(0,0,0,0)')
+    return focused
+  }
+  useEffect(() => { filterRef.current = filter; applyStyles() }, [filter])
+  useEffect(() => {
+    focusRef.current = focusEntity
+    const node = applyStyles()
+    if (focusEntity?.fly && node && node.x !== undefined) {
       const ratio = 1 + 250 / (Math.hypot(node.x, node.y, node.z) || 1)
-      graph.cameraPosition({ x: node.x * ratio, y: node.y * ratio, z: node.z * ratio }, node, 1000)
+      graphRef.current.cameraPosition({ x: node.x * ratio, y: node.y * ratio, z: node.z * ratio }, node, 1000)
     }
   }, [focusEntity])
 
@@ -962,19 +966,6 @@ export default function GraphVisualization3DForce({
                 </div>
               ))}
             </div>
-            {predicates.length > 0 && (
-              <>
-                <div className="font-medium text-srag-light mt-3 mb-2">Relations</div>
-                <div className="space-y-1">
-                  {predicates.map((p) => (
-                    <div key={p} className="flex items-center">
-                      <div className="w-4 h-0.5 mr-2" style={{ backgroundColor: predicateColor(p) }}></div>
-                      <span className="text-srag-light-muted">{p.toLowerCase().replace(/_/g, ' ')}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
           {/* Mobile: Expandable legend */}
           <div

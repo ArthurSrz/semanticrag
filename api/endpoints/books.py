@@ -4,6 +4,7 @@ Handles book data management and listing
 """
 
 from flask import jsonify, request
+import re
 import logging
 from pathlib import Path
 import json
@@ -72,7 +73,8 @@ def list_books_from_neo4j() -> list:
                 books.append({
                     'id': record['filesystem_id'] or record['neo4j_id'],
                     'neo4j_id': record['neo4j_id'],
-                    'name': record['name'] or record['neo4j_id'],
+                    # « LIVRE_ » est le préfixe technique des nœuds document (pipeline hérité), pas un titre
+                    'name': re.sub(r'^LIVRE_', '', record['name'] or record['neo4j_id']),
                     'entity_count': record['entity_count'],
                     'community_count': record['community_count']
                 })

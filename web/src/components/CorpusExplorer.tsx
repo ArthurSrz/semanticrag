@@ -96,6 +96,8 @@ import QueryInterface from './QueryInterface'
 import HighlightedText from './HighlightedText'
 import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
+import StructurePanel from './StructurePanel'
+import { classCounts, computeTriples, predicateLabel, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
   { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
@@ -237,6 +239,30 @@ function CorpusExplorer() {
   const [selectedEntityName, setSelectedEntityName] = useState<string | null>(null)
   // Entité survolée dans la réponse : allumée dans le graphe ; à défaut, l'entité ouverte (caméra dessus)
   const [hoveredEntityName, setHoveredEntityName] = useState<string | null>(null)
+  // Structure révélée : triples (classe, prédicat, classe) du résultat ; sélection = filtre du graphe
+  const triples = useMemo(() => reconciliationData ? computeTriples(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
+  const classesShown = useMemo(() => reconciliationData ? classCounts(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
+  const [activeTriple, setActiveTriple] = useState<Triple | null>(null)
+  const [hoveredClass, setHoveredClass] = useState<string | null>(null)
+  const graphFilter = useMemo(
+    () => activeTriple ? { relIds: new Set(activeTriple.relIds) } : hoveredClass ? { classes: new Set([hoveredClass]) } : null,
+    [activeTriple, hoveredClass])
+  useEffect(() => { setActiveTriple(null) }, [reconciliationData])
+  const openTripleChunks = async (t: Triple) => {
+    const texts = await Promise.all(t.chunks.slice(0, 12).map(async (id) => {
+      try {
+        const r = await fetch(`/api/reconciliation/chunks/${selectedBook}/${id}`)
+        return r.ok ? ((await r.json()).content as string) : ''
+      } catch { return '' }
+    }))
+    setEntityChunkData({
+      entityName: `${t.s} ${predicateLabel(t.p)} ${t.t}`,
+      aggregatedChunks: texts.filter(Boolean).join('\n\n--- Extrait suivant ---\n\n') || 'Extraits indisponibles.',
+      relatedRelationships: t.n,
+      bookId: selectedBook,
+    })
+    setIsEntityChunkModalOpen(true)
+  }
   const focusEntity = useMemo(
     () => hoveredEntityName ? { name: hoveredEntityName }
       : selectedEntityName ? { name: selectedEntityName, fly: true } : null,
@@ -1273,6 +1299,7 @@ function CorpusExplorer() {
                   sidePanelOpen={!!selectedEntityId}
                   registry={displayRegistry}
                   focusEntity={focusEntity}
+                  filter={graphFilter}
               />
 
             {showLoadingOverlay && (
@@ -1508,6 +1535,15 @@ function CorpusExplorer() {
             </div>
           </div>
         </div>
+      )}
+
+      {showAnswer && triples.length > 0 && !selectedEntityId && (
+        <StructurePanel
+          className="hidden md:block fixed bottom-4 right-4 w-[400px] z-30 shadow-srag-lg"
+          classes={classesShown} triples={triples} registry={displayRegistry}
+          active={activeTriple} onSelect={setActiveTriple}
+          onHoverClass={setHoveredClass} onOpenChunks={openTripleChunks}
+        />
       )}
 
       {/* TextChunkModal for entity source exploration */}
