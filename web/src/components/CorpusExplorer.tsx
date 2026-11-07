@@ -94,6 +94,7 @@ const GraphVisualization3DForce = dynamic(() => import('./GraphVisualization3DFo
 import { GraphErrorBoundary } from './GraphErrorBoundary'
 import QueryInterface from './QueryInterface'
 import HighlightedText from './HighlightedText'
+import DocumentPicker from './DocumentPicker'
 import LoadingWheel3D from './LoadingWheel3D'
 import { useDisplayRegistry } from '@/lib/ontology/registry'
 
@@ -203,8 +204,10 @@ function CorpusExplorer() {
     bookId?: string
   } | null>(null)
   const [books, setBooks] = useState<Book[]>([])
-  const [selectedBook, setSelectedBook] = useState<string>('')
-  const [multiBook, setMultiBook] = useState<boolean>(false)
+  // Sous-corpus coché ; le premier document sert de document principal (graphe, requête simple)
+  const [checkedBooks, setCheckedBooks] = useState<string[]>([])
+  const selectedBook = checkedBooks[0] ?? ''
+  const multiBook = checkedBooks.length > 1
   const [mode, setMode] = useState<'local' | 'global'>('local')
   const [processingStartTime, setProcessingStartTime] = useState<number | null>(null)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
@@ -294,7 +297,7 @@ function CorpusExplorer() {
 
   // Export de la réponse : question, documents, réponse, entités et relations qui l'ont fondée (principe 5)
   const exportAnswer = (format: 'md' | 'json') => {
-    const documents = multiBook ? 'tout le catalogue' : selectedBook
+    const documents = checkedBooks.map(id => books.find(b => b.id === id)?.name ?? id).join(', ')
     const relations = reconciliationData?.relationships ?? []
     const base = `reponse-${stamp()}${currentQueryId ? '-' + currentQueryId.slice(-8) : ''}`
     if (format === 'json') {
@@ -338,6 +341,13 @@ function CorpusExplorer() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setShowLoadingOverlay(true) }, [])
+
+  useEffect(() => {
+    if (!checkedBooks.length) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('docs', checkedBooks.join(','))
+    window.history.replaceState(null, '', url)
+  }, [checkedBooks])
 
 
   // Clear previous query results when book selection changes
@@ -396,8 +406,13 @@ function CorpusExplorer() {
         setBooks(booksData.books)
         // Le document interroge est toujours un document reellement charge :
         // sans selection valide, on prend le premier de la liste.
-        setSelectedBook((current) =>
-          booksData.books.some((b: Book) => b.id === current) ? current : (booksData.books[0]?.id ?? ''))
+        // Sélection reprise de l'URL (?docs=a,b) : deux fenêtres peuvent comparer deux sous-corpus.
+        const ids = booksData.books.map((b: Book) => b.id)
+        const fromUrl = (new URLSearchParams(window.location.search).get('docs') ?? '').split(',').filter((d: string) => ids.includes(d))
+        setCheckedBooks((current) => {
+          const valid = current.filter((d) => ids.includes(d))
+          return valid.length ? valid : fromUrl.length ? fromUrl : ids.slice(0, 1)
+        })
         console.log(`📚 Loaded ${booksData.books.length} books`)
       }
     } catch (error) {
@@ -622,6 +637,7 @@ function CorpusExplorer() {
         console.log(`📚 Querying ALL BOOKS with mode: ${mode}`)
         const result = await reconciliationService.multiBookQuery({
           query,
+          book_ids: checkedBooks,
           mode,
           debug_mode: false // Don't need debug mode for multi-book
         })
@@ -949,7 +965,7 @@ function CorpusExplorer() {
       setProcessingStartTime(null)
       setCurrentProcessingPhase(null)
     }
-  }, [selectedBook, mode, multiBook])
+  }, [selectedBook, mode, multiBook, checkedBooks])
 
   return (
     <div className="min-h-screen bg-srag-dark text-srag-light">
@@ -968,40 +984,11 @@ function CorpusExplorer() {
           </button>
         </div>
 
-        {/* Mobile Book Selector */}
+        {/* Mobile : sous-corpus */}
         <div className="mobile-nav-item">
-          <label className="text-srag-light-muted text-sm mb-2 block">Livre sélectionné</label>
-          <select
-            value={selectedBook}
-            onChange={(e) => {
-              setSelectedBook(e.target.value)
-              setIsMobileMenuOpen(false)
-            }}
-            disabled={multiBook || isProcessing}
-            className="srag-input w-full"
-          >
-            {books.map((book) => (
-              <option key={book.id} value={book.id}>
-                {book.name}
-              </option>
-            ))}
-          </select>
+          <label className="text-srag-light-muted text-sm mb-2 block">Documents interrogés</label>
+          <DocumentPicker books={books} checked={checkedBooks} onChange={setCheckedBooks} disabled={isProcessing} className="w-full" />
         </div>
-
-        {/* Mobile Multi-book Toggle */}
-        <button
-          onClick={() => {
-            setMultiBook(!multiBook)
-            setIsMobileMenuOpen(false)
-          }}
-          disabled={isProcessing}
-          className={`mobile-nav-item w-full text-left flex items-center justify-between ${
-            multiBook ? 'text-srag-accent' : ''
-          }`}
-        >
-          <span>📚 Tout le catalogue</span>
-          {multiBook && <span className="text-srag-accent">✓</span>}
-        </button>
 
         {/* Mobile Mode Toggle */}
         <div className="mobile-nav-item">
@@ -1074,34 +1061,9 @@ function CorpusExplorer() {
             <div className="max-w-6xl mx-auto space-y-2 md:space-y-3">
               {/* Main Search Row - Responsive */}
               <div className="responsive-search">
-                {/* Desktop-only: Book Selector & Multi-Book Toggle */}
+                {/* Desktop : sous-corpus */}
                 <div className="hidden md:flex gap-2">
-                  {/* Book Selector */}
-                  <select
-                    value={selectedBook}
-                    onChange={(e) => setSelectedBook(e.target.value)}
-                    disabled={multiBook || isProcessing}
-                    className="srag-input max-w-[200px] disabled:opacity-50"
-                  >
-                    {books.map((book) => (
-                      <option key={book.id} value={book.id}>
-                        {book.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Multi-Book Toggle */}
-                  <button
-                    onClick={() => setMultiBook(!multiBook)}
-                    disabled={isProcessing}
-                    className={`srag-btn-secondary text-sm disabled:opacity-50 flex items-center ${
-                      multiBook ? 'border-srag-light text-srag-light' : ''
-                    }`}
-                    title="Interroger tout le catalogue"
-                  >
-                    <span className="mr-1 grayscale">📚</span>
-                    Tout le catalogue
-                  </button>
+                  <DocumentPicker books={books} checked={checkedBooks} onChange={setCheckedBooks} disabled={isProcessing} className="w-[240px]" />
                 </div>
 
                 {/* Search Input - Full width on mobile */}
@@ -1186,9 +1148,8 @@ function CorpusExplorer() {
 
               {/* Mobile-only: Current settings indicator */}
               <div className="flex md:hidden items-center justify-between text-xs text-srag-light-muted">
-                <span>📖 {books.find(b => b.id === selectedBook)?.name || selectedBook}</span>
+                <span>📖 {multiBook ? `${checkedBooks.length} documents` : (books.find(b => b.id === selectedBook)?.name || selectedBook)}</span>
                 <span>{mode === 'local' ? '↑ Ascendant' : '↓ Descendant'}</span>
-                {multiBook && <span className="text-srag-accent">📚 Tout</span>}
               </div>
             </div>
           </div>

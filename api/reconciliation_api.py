@@ -1637,7 +1637,13 @@ def query_multi_book():
         logger.info(f"🔍 Starting PARALLEL multi-book query: '{query}'")
 
         available_books = list_available_books()
-        logger.info(f"📚 Available books ({len(available_books)}): {available_books}")
+        # Sous-corpus : seuls les documents demandés (tous si la liste est absente)
+        requested = data.get('book_ids')
+        if requested:
+            available_books = [b for b in available_books if b in set(requested)]
+            if not available_books:
+                return jsonify({'success': False, 'error': f'Aucun document disponible parmi {requested}'}), 400
+        logger.info(f"📚 Books queried ({len(available_books)}): {available_books}")
 
         all_results = []
         aggregated_entities = {}
