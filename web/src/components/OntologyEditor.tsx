@@ -13,6 +13,7 @@
  * noeud est une CLASSE, une arete un TYPE de relation.
  */
 
+import { downloadSvg, downloadSvgAsPng, downloadText, stamp } from '@/lib/utils/download'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as d3 from 'd3'
 import ExtractionPreview from './ExtractionPreview'
@@ -834,6 +835,17 @@ export default function OntologyEditor({
             <button type="button" className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100" onClick={() => fitRef.current()}>
               Recentrer
             </button>
+            <span className="text-slate-400">Exporter :</span>
+            {(['svg', 'png', 'json'] as const).map((fmt) => (
+              <button key={fmt} type="button" className="rounded border border-slate-300 px-2 py-0.5 uppercase hover:bg-slate-100"
+                onClick={() => {
+                  const name = `ontologie-v${onto.version}-${stamp()}.${fmt}`
+                  if (fmt === 'json') downloadText(JSON.stringify(onto, null, 2), name, 'application/json')
+                  else if (svgRef.current) (fmt === 'svg' ? downloadSvg : downloadSvgAsPng)(svgRef.current, name)
+                }}>
+                {fmt}
+              </button>
+            ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
         </div>

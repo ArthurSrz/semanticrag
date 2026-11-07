@@ -2,6 +2,7 @@
 
 import { DisplayRegistry, normalizeType } from '@/lib/ontology/registry'
 import { fold } from '@/lib/utils/entityMatch'
+import { downloadBlob, stamp } from '@/lib/utils/download'
 
 /** Même entité : noms égaux à la casse, aux accents et aux guillemets près (jamais par sous-chaîne). */
 const sameName = (a: unknown, b: unknown) => {
@@ -857,6 +858,19 @@ export default function GraphVisualization3DForce({
             title="Cadrer tout le graphe dans la vue"
           >
             Recentrer
+          </button>
+          <button
+            className="mt-2 ml-1 srag-btn-secondary text-xs px-2 py-1"
+            onClick={() => {
+              const graph = graphRef.current
+              if (!graph) return
+              // Le tampon WebGL est vidé après chaque image : on redessine juste avant de le lire.
+              graph.renderer().render(graph.scene(), graph.camera())
+              graph.renderer().domElement.toBlob((b: Blob | null) => b && downloadBlob(b, `graphe-${stamp()}.png`), 'image/png')
+            }}
+            title="Télécharger la vue du graphe en PNG"
+          >
+            PNG
           </button>
         </div>
       )}

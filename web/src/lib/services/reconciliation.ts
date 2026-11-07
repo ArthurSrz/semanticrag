@@ -113,6 +113,8 @@ interface ReconciledQueryResult {
   success: boolean;
   query: string;
   answer: string;
+  /** identifiant de provenance enregistré dans Neo4j */
+  query_id?: string;
   context?: {
     mode: 'local' | 'global';
   };

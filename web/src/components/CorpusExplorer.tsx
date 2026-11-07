@@ -109,6 +109,7 @@ import ProvenancePanel from './ProvenancePanel'
 import EntityDetailModal from './EntityDetailModal'
 import { reconciliationService } from '@/lib/services/reconciliation'
 import { colorService, type EntityColorInfo } from '@/lib/utils/colorService'
+import { downloadText, stamp } from '@/lib/utils/download'
 import type { TraversedRelationship } from '@/types/provenance'
 
 
@@ -289,6 +290,33 @@ function CorpusExplorer() {
       count: relatedRelationships.length,
       relationships: relatedRelationships
     }
+  }
+
+  // Export de la réponse : question, documents, réponse, entités et relations qui l'ont fondée (principe 5)
+  const exportAnswer = (format: 'md' | 'json') => {
+    const documents = multiBook ? 'tout le catalogue' : selectedBook
+    const relations = reconciliationData?.relationships ?? []
+    const base = `reponse-${stamp()}${currentQueryId ? '-' + currentQueryId.slice(-8) : ''}`
+    if (format === 'json') {
+      downloadText(JSON.stringify({
+        query_id: currentQueryId, question: currentQuery, documents, mode, reponse: queryAnswer,
+        entites: coloredEntities, relations, debug: debugInfo?.processing_phases ?? null,
+      }, null, 2), `${base}.json`, 'application/json')
+      return
+    }
+    const cell = (v: unknown) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
+    const md = [
+      `# ${currentQuery}`, '',
+      `- Documents : ${documents}`, `- Mode : ${mode}`, `- Date : ${new Date().toLocaleString('fr-FR')}`,
+      currentQueryId ? `- Requête : ${currentQueryId}` : '', '',
+      '## Réponse', '', queryAnswer, '',
+      `## Entités mobilisées (${coloredEntities.length})`, '', '| Entité | Type | Description |', '|---|---|---|',
+      ...coloredEntities.map(e => `| ${cell(e.id)} | ${cell(e.type)} | ${cell(e.description)} |`), '',
+      `## Relations (${relations.length})`, '', '| Source | Relation | Cible | Description |', '|---|---|---|---|',
+      ...relations.map((r: any) => `| ${cell(r.source)} | ${cell(r.type)} | ${cell(r.target)} | ${cell(r.properties?.description)} |`),
+      '',
+    ].join('\n')
+    downloadText(md, `${base}.md`, 'text/markdown')
   }
 
   // Clic sur une entité de la réponse : ouvre la fiche du nœud de même nom (jamais par type ni sous-chaîne)
@@ -798,7 +826,8 @@ function CorpusExplorer() {
           setQueryAnswer(result.answer || 'No answer available')
 
           // Generate query ID for provenance tracking (temporary until backend provides it)
-          const tempQueryId = `query-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+          // Identifiant de provenance enregistré par l'API (Neo4j) ; à défaut, identifiant local
+          const tempQueryId = result.query_id || `query-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
           setCurrentQueryId(tempQueryId)
           setShowProvenancePanel(true)
           console.log('📊 Provenance tracking enabled for query:', tempQueryId)
@@ -1437,6 +1466,14 @@ function CorpusExplorer() {
           </div>
           <div className="flex justify-between items-start mb-2 md:mb-3 px-1">
             <h3 className="text-sm md:text-h3 text-srag-light font-medium">La réponse du GraphRAG</h3>
+            <div className="ml-auto mr-1 flex gap-1">
+              <button onClick={() => exportAnswer('md')} className="srag-btn-ghost text-xs px-2 py-1" title="Réponse, entités et relations en Markdown">
+                Exporter .md
+              </button>
+              <button onClick={() => exportAnswer('json')} className="srag-btn-ghost text-xs px-2 py-1" title="Données complètes (entités, relations, trace)">
+                .json
+              </button>
+            </div>
             <button
               onClick={() => setShowAnswer(false)}
               className="srag-btn-ghost text-lg touch-target flex items-center justify-center"
