@@ -1054,7 +1054,9 @@ function CorpusExplorer() {
               {APP_SUBTITLE}
             </p>
           </div>
-          <GuidedTour id="explorateur" steps={EXPLORER_TOUR} className="ml-auto flex-shrink-0 border-srag-border text-srag-light hover:bg-srag-secondary" />
+          <div className="ml-auto flex-shrink-0 hidden md:block">
+            <GuidedTour id="explorateur" steps={EXPLORER_TOUR} className="border-srag-border text-srag-light hover:bg-srag-secondary" />
+          </div>
           {ONTOLOGY_EDITOR_ENABLED && (
             <a href="/ontologie" data-tour="ontologie"
               className="flex-shrink-0 rounded-srag-md border border-srag-border px-3 py-1.5 text-xs md:text-sm text-srag-light hover:bg-srag-secondary"
