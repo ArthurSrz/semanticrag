@@ -94,6 +94,7 @@ export default function ExtractionPreview({
     const g = svg.append('g')
     svg.call(d3.zoom<SVGSVGElement, unknown>().scaleExtent([0.3, 3])
       .filter((e: Event) => e.type !== 'wheel' || (e as WheelEvent).ctrlKey || (e as WheelEvent).metaKey)
+      .wheelDelta((e: WheelEvent) => -e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002))
       .on('zoom', (e) => g.attr('transform', e.transform)) as never)
 
     const stroke = (s: L['status']) => (s === 'violation' ? '#d97706' : s === 'hors' ? '#dc2626' : '#94a3b8')
@@ -127,6 +128,8 @@ export default function ExtractionPreview({
       .force('link', d3.forceLink<N, L>(linksCopy).id((d) => d.id).distance(110))
       .force('charge', d3.forceManyBody().strength(-260))
       .force('center', d3.forceCenter(W / 2, H / 2))
+      .force('x', d3.forceX(W / 2).strength(0.05))
+      .force('y', d3.forceY(H / 2).strength(0.05))
       .force('collide', d3.forceCollide<N>((d) => r(d) + 18))
       .on('tick', () => {
         link.attr('x1', (d) => (d.source as N).x!).attr('y1', (d) => (d.source as N).y!)

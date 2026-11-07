@@ -52,6 +52,8 @@ export default function OntologyMini({ ontology, title }: { ontology: Ontology; 
       .force('link', d3.forceLink<N, L>(links).id((d) => d.id).distance(170))
       .force('charge', d3.forceManyBody().strength(-700))
       .force('center', d3.forceCenter(W / 2, H / 2))
+      .force('x', d3.forceX(W / 2).strength(0.05))
+      .force('y', d3.forceY(H / 2).strength(0.05))
       .force('collide', d3.forceCollide(R * 1.8))
       .on('tick', () => {
         link.attr('d', (d) => {

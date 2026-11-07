@@ -125,6 +125,10 @@ export default function OntologyEditor({
   const versionsRef = useRef<HTMLElement | null>(null)
   const scrollTo = (r: React.RefObject<HTMLElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const simRef = useRef<d3.Simulation<SimClass, undefined> | null>(null)
+  // Le graphe est redessiné à chaque sélection : le cadrage est conservé d'un dessin à l'autre.
+  const zoomTransformRef = useRef<d3.ZoomTransform | null>(null)
+  const fitRef = useRef<() => void>(() => {})
+  const [hideOrphans, setHideOrphans] = useState(false)
 
   const [onto, setOnto] = useState<Ontology>(initial)
   const [selected, setSelected] = useState<string | null>(null)
@@ -137,7 +141,7 @@ export default function OntologyEditor({
   const [viewing, setViewing] = useState<Revision | null>(null)
   // Etat de reference pour savoir si des modifications seraient perdues en changeant d'affichage.
   const cleanRef = useRef(JSON.stringify(initial))
-  const show = (o: Ontology) => { cleanRef.current = JSON.stringify(o); setOnto(o) }
+  const show = (o: Ontology) => { cleanRef.current = JSON.stringify(o); zoomTransformRef.current = null; setOnto(o) }
 
   // Test sur un extrait : la boucle editer -> extraire -> juger.
   const [samples, setSamples] = useState<Array<{ slug: string; titre: string; chunks: number }>>([])
@@ -570,12 +574,16 @@ export default function OntologyEditor({
     const svg = d3.select(svgRef.current)
     svg.selectAll('*').remove()
 
-    const nodes: SimClass[] = onto.classes.map((c) => ({
+    // Positions du dessin précédent d'abord : sélectionner une classe ne réorganise pas le schéma.
+    const previous = new Map((simRef.current?.nodes() ?? []).map((n) => [n.name, n]))
+    const allNodes: SimClass[] = onto.classes.map((c) => ({
       ...c,
-      x: c.x ?? WIDTH / 2 + (Math.random() - 0.5) * 200,
-      y: c.y ?? HEIGHT / 2 + (Math.random() - 0.5) * 200,
+      x: previous.get(c.name)?.x ?? c.x ?? WIDTH / 2 + (Math.random() - 0.5) * 200,
+      y: previous.get(c.name)?.y ?? c.y ?? HEIGHT / 2 + (Math.random() - 0.5) * 200,
+      fx: previous.get(c.name)?.fx,
+      fy: previous.get(c.name)?.fy,
     }))
-    const byName = new Map(nodes.map((n) => [n.name, n]))
+    const byName = new Map(allNodes.map((n) => [n.name, n]))
 
     // Plusieurs relations peuvent joindre le meme couple de classes : on les
     // courbe differemment pour qu'elles restent toutes lisibles.
@@ -600,6 +608,10 @@ export default function OntologyEditor({
       }
     }
 
+    // Classes sans relation (hors thésaurus) : masquables, elles écartent le reste du schéma.
+    const linked = new Set(links.flatMap((l) => [l.source as string, l.target as string]))
+    const nodes = hideOrphans ? allNodes.filter((n) => linked.has(n.name)) : allNodes
+
     const defs = svg.append('defs')
     defs.append('marker')
       .attr('id', 'arrow').attr('viewBox', '0 -5 10 10').attr('refX', 10)
@@ -608,12 +620,24 @@ export default function OntologyEditor({
       .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#94a3b8')
 
     const g = svg.append('g')
-    svg.call(
-      d3.zoom<SVGSVGElement, unknown>()
-        .scaleExtent([0.4, 2.5])
-        .filter((e: Event) => e.type !== 'wheel' || (e as WheelEvent).ctrlKey || (e as WheelEvent).metaKey)
-        .on('zoom', (e) => g.attr('transform', e.transform)) as never,
-    )
+    const zoom = d3.zoom<SVGSVGElement, unknown>()
+      .scaleExtent([0.2, 2.5])
+      .filter((e: Event) => e.type !== 'wheel' || (e as WheelEvent).ctrlKey || (e as WheelEvent).metaKey)
+      // Le pincement du trackpad arrive en ctrl+molette : sans le facteur ×10 par défaut de d3, il reste doux.
+      .wheelDelta((e: WheelEvent) => -e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002))
+      .on('zoom', (e) => { g.attr('transform', e.transform); zoomTransformRef.current = e.transform })
+    svg.call(zoom as never)
+    if (zoomTransformRef.current) svg.call(zoom.transform as never, zoomTransformRef.current)
+
+    // Cadre tout le schéma dans la vue.
+    fitRef.current = () => {
+      const box = g.node()?.getBBox()
+      if (!box || !box.width || !box.height) return
+      const k = Math.min(2.5, 0.9 * Math.min(WIDTH / box.width, HEIGHT / box.height))
+      const t = d3.zoomIdentity.translate(WIDTH / 2, HEIGHT / 2).scale(k)
+        .translate(-(box.x + box.width / 2), -(box.y + box.height / 2))
+      svg.transition().duration(500).call(zoom.transform as never, t)
+    }
 
     const linkG = g.append('g')
     const linkPath = linkG.selectAll('path').data(links).join('path')
@@ -678,6 +702,9 @@ export default function OntologyEditor({
       .force('link', d3.forceLink<SimClass, SimLink>(links).id((d) => d.name).distance(210))
       .force('charge', d3.forceManyBody().strength(-900))
       .force('center', d3.forceCenter(WIDTH / 2, HEIGHT / 2))
+      // forceCenter ne retient que le barycentre : sans ce rappel, une classe isolée part hors champ.
+      .force('x', d3.forceX(WIDTH / 2).strength(0.05))
+      .force('y', d3.forceY(HEIGHT / 2).strength(0.05))
       // Principe #4 : garder de l'espace entre les noeuds pour voir les relations.
       .force('collide', d3.forceCollide(R * 2))
       .on('tick', () => {
@@ -695,9 +722,12 @@ export default function OntologyEditor({
         nodeG.attr('transform', (d) => `translate(${d.x},${d.y})`)
       })
 
+    // Premier dessin (ou après un changement de version) : on cadre une fois la disposition posée.
+    if (!zoomTransformRef.current) sim.on('end', () => { if (!zoomTransformRef.current) fitRef.current() })
+
     simRef.current = sim
     return () => { sim.stop() }
-  }, [onto, colors, selected, selectedRelation, linkFrom])
+  }, [onto, colors, selected, selectedRelation, linkFrom, hideOrphans])
 
   // --- interface ----------------------------------------------------------
   return (
@@ -793,8 +823,20 @@ export default function OntologyEditor({
           </div>
         </div>
 
-        <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className="w-full rounded-lg border border-slate-200 bg-white" />
+        <div className="relative">
+          <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            className="w-full rounded-lg border border-slate-200 bg-white" />
+          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-slate-700 shadow-sm">
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
+              Masquer les classes sans relation
+            </label>
+            <button type="button" className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100" onClick={() => fitRef.current()}>
+              Recentrer
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
+        </div>
 
         {testResult && previousResult && previousOntology && (
           <div className="grid gap-3 lg:grid-cols-2">
