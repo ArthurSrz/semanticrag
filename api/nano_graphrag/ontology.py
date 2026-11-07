@@ -225,14 +225,30 @@ def build_extraction_prompt(ontology: Ontology) -> str:
     )
 
 
-def render_prompt(ontology: Ontology, text: str) -> str:
-    """Prompt pret a envoyer, avec les delimiteurs par defaut de nano-graphrag."""
-    return build_extraction_prompt(ontology).format(
+REAL_DATA_MARKER = "#############################\n-Donnees reelles-"
+
+
+def render_prompt(ontology: Ontology, text: str, hints: str = "") -> str:
+    """Prompt pret a envoyer, avec les delimiteurs par defaut de nano-graphrag.
+
+    `hints` : corrections saisies par l'utilisateur sur une extraction precedente (editeur,
+    panneau de test). Elles s'inserent juste avant les donnees reelles, comme consignes.
+    """
+    prompt = build_extraction_prompt(ontology).format(
         tuple_delimiter=PROMPTS["DEFAULT_TUPLE_DELIMITER"],
         record_delimiter=PROMPTS["DEFAULT_RECORD_DELIMITER"],
         completion_delimiter=PROMPTS["DEFAULT_COMPLETION_DELIMITER"],
         input_text=text,
     )
+    hints = (hints or "").strip()
+    if not hints:
+        return prompt
+    section = (
+        "#############################\n-Corrections de l'utilisateur-\n"
+        "Sur une extraction precedente de ce texte, l'utilisateur a corrige les points suivants. "
+        "Respecte-les strictement :\n" + hints + "\n"
+    )
+    return prompt.replace(REAL_DATA_MARKER, section + REAL_DATA_MARKER, 1)
 
 
 def ascii_key(value: str) -> str:

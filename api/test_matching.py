@@ -38,6 +38,16 @@ def test():
     assert len(rels) == 2
 
 
+def test_hints():
+    from nano_graphrag.ontology import Ontology, render_prompt
+    onto = Ontology.from_dict({'version': '0', 'classes': [{'name': 'Acteur'}], 'relations': []})
+    plain = render_prompt(onto, 'texte')
+    hinted = render_prompt(onto, 'texte', hints='"X" est un Acteur')
+    assert "Corrections de l'utilisateur" not in plain
+    assert hinted.index('"X" est un Acteur') < hinted.index('-Donnees reelles-')
+
+
 if __name__ == '__main__':
     test()
+    test_hints()
     print('ok')

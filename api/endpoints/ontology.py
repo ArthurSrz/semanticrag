@@ -341,6 +341,9 @@ def test_ontology():
         return jsonify({"error": "ontology manquante"}), 400
     if "/" in slug or ".." in slug or not slug:
         return jsonify({"error": "document invalide"}), 400
+    if body.get("hints") and body.get("record"):
+        # Une evaluation enregistree mesure l'ontologie seule, pas des corrections ponctuelles.
+        return jsonify({"error": "corrections et enregistrement d'evaluation sont incompatibles"}), 400
 
     from nano_graphrag.ontology import Ontology, parse_extraction, render_prompt
     from nano_graphrag.llm_providers import chat_completion, default_model, reset_clients
@@ -359,7 +362,7 @@ def test_ontology():
     # et les salutations, peu representatifs.
     sample = ordered[1:1 + max_chunks] if len(ordered) > max_chunks else ordered[:max_chunks]
     text = "\n\n".join(c["content"] for c in sample)
-    prompt = render_prompt(onto, text)
+    prompt = render_prompt(onto, text, hints=str(body.get("hints") or "")[:4000])
 
     async def run():
         return await chat_completion(

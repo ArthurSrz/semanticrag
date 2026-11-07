@@ -17,6 +17,7 @@ import { downloadSvg, downloadSvgAsPng, downloadText, stamp } from '@/lib/utils/
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as d3 from 'd3'
 import ExtractionPreview from './ExtractionPreview'
+import ExtractionCorrections from './ExtractionCorrections'
 import OntologyMini from './OntologyMini'
 import {
   Ontology,
@@ -396,7 +397,8 @@ export default function OntologyEditor({
     })
 
   // --- test sur un extrait ------------------------------------------------
-  const runTest = async () => {
+  // `hints` : corrections saisies sous le graphe extrait, renvoyées au modèle pour le même extrait
+  const runTest = async (hints?: string) => {
     if (!sampleSlug) return
     setTesting(true)
     setTestError(null)
@@ -407,7 +409,7 @@ export default function OntologyEditor({
       const res = await fetch('/api/ontology/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, questions: selectedQ.length ? selectedQ : undefined }),
+        body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, questions: selectedQ.length ? selectedQ : undefined, hints: hints || undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
@@ -879,6 +881,21 @@ export default function OntologyEditor({
             />
           </div>
         )}
+        {testResult && testOntology && (
+          <ExtractionCorrections
+            entities={testResult.resultat.entities}
+            relations={testResult.resultat.relations}
+            classNames={testOntology.classes.map((c) => c.name)}
+            relationNames={testOntology.relations.map((r) => r.name)}
+            running={testing}
+            onRun={(hints) => runTest(hints)}
+            onAddExample={readOnly ? undefined : (name, text) => {
+              const current = onto.relations.find((r) => r.name === name)?.exemple
+              updateRelation(name, { exemple: current ? `${current}\n${text}` : text })
+              setMessage(`Exemple ajouté à la relation ${name} (pensez à enregistrer).`)
+            }}
+          />
+        )}
         {testResult && previousResult && (
           <p className="mt-2 text-xs text-slate-600">
             <span className="font-semibold">Delta : </span>
@@ -1185,7 +1202,7 @@ export default function OntologyEditor({
             </select>
           </div>
           <p className="mb-2 text-[11px] text-slate-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
-          <button onClick={runTest} disabled={testing || !sampleSlug || !!errors.length}
+          <button onClick={() => runTest()} disabled={testing || !sampleSlug || !!errors.length}
             className="w-full rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
             {testing ? 'Extraction en cours… (30 s a 2 min)' : 'Lancer le test'}
           </button>
