@@ -996,7 +996,6 @@ export default function GraphVisualization3DForce({
       {/* Info overlay - Hidden on mobile */}
       {reconciliationData && !isLoading && (
         <div className="absolute top-2 left-2 md:top-4 md:left-4 bg-srag-secondary border border-srag-border p-2 md:p-3 rounded-srag-md text-xs md:text-sm hidden md:block">
-          <div className="text-srag-light font-medium">Dimensions</div>
           <div className="text-srag-light-muted">{reconciliationData.nodes.length} noeuds</div>
           <div className="text-srag-light-muted">{reconciliationData.relationships.length} relations</div>
           <button
@@ -1019,88 +1018,6 @@ export default function GraphVisualization3DForce({
           >
             PNG
           </button>
-        </div>
-      )}
-
-      {/* Legend - Expandable on mobile, hidden when side panel is open */}
-      {reconciliationData && !isLoading && !sidePanelOpen && (
-        <div className="absolute top-2 right-2 md:top-4 md:right-4 bg-srag-secondary border border-srag-border p-2 md:p-3 rounded-srag-md text-xs">
-          {/* Desktop: Full legend */}
-          <div className="hidden md:block">
-            <div className="font-medium text-srag-light mb-2">Légende</div>
-            <div className="space-y-1">
-              {(registry?.legend ?? [
-                { label: 'Personnes', color: '#ff4757' }, { label: 'Lieux', color: '#00d2d3' },
-                { label: 'Événements', color: '#5352ed' }, { label: 'Concepts', color: '#7bed9f' },
-                { label: 'Organisations', color: '#ffa502' }, { label: 'Livres', color: '#ffd700' },
-                { label: 'Communautés', color: '#ff69b4' },
-              ]).map((item) => (
-                <div key={item.label} className="flex items-center">
-                  <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: item.color }}></div>
-                  <span className="text-srag-light-muted">{item.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          {/* Mobile: Expandable legend */}
-          <div
-            className="md:hidden cursor-pointer"
-            onClick={() => setIsLegendExpanded(!isLegendExpanded)}
-          >
-            {isLegendExpanded ? (
-              /* Expanded: Full legend with labels */
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-medium text-srag-light">Légende</span>
-                  <span className="text-srag-muted text-xs">▲</span>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#ff4757' }}></div>
-                    <span className="text-srag-light-muted">Personnes</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#00d2d3' }}></div>
-                    <span className="text-srag-light-muted">Lieux</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#5352ed' }}></div>
-                    <span className="text-srag-light-muted">Événements</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#7bed9f' }}></div>
-                    <span className="text-srag-light-muted">Concepts</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#ffa502' }}></div>
-                    <span className="text-srag-light-muted">Organisations</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#ffd700' }}></div>
-                    <span className="text-srag-light-muted">Livres</span>
-                  </div>
-                  <div className="flex items-center">
-                    <div className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: '#ff69b4' }}></div>
-                    <span className="text-srag-light-muted">Communautés</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Collapsed: Color dots with expand indicator */
-              <div className="flex items-center gap-1">
-                <div className="flex flex-wrap gap-1">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#ff4757' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#00d2d3' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#5352ed' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#7bed9f' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#ffa502' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#ffd700' }}></div>
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#ff69b4' }}></div>
-                </div>
-                <span className="text-srag-muted text-xs ml-1">▼</span>
-              </div>
-            )}
-          </div>
         </div>
       )}
 

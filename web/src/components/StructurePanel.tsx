@@ -10,14 +10,14 @@ import { predicateColor, predicateLabel, UNTYPED, type Triple } from '@/lib/onto
  * classe allume son secteur. La part de relations non typées est un résultat en soi.
  */
 export default function StructurePanel({
-  classes, triples, registry, active, onSelect, onHoverClass, onOpenChunks, className = '',
+  triples, registry, active, onSelect, onOpenChunks, className = '',
 }: {
-  classes: Array<[string, number]>
+  /** conservé pour compatibilité ; les classes sont nommées et comptées dans le catalogue */
+  classes?: Array<[string, number]>
   triples: Triple[]
   registry: DisplayRegistry
   active: Triple | null
   onSelect: (t: Triple | null) => void
-  onHoverClass?: (label: string | null) => void
   onOpenChunks?: (t: Triple) => void
   className?: string
 }) {
@@ -35,18 +35,6 @@ export default function StructurePanel({
       <div className="flex items-center justify-between px-3 pt-2">
         <span className="text-sm font-medium">Structure révélée</span>
         <span className="text-srag-muted">{total} relations</span>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 px-3 py-2">
-        {classes.map(([label, n]) => (
-          <span key={label}
-            className="flex items-center gap-1 rounded-full border border-srag-border px-2 py-0.5 cursor-default"
-            style={{ fontSize: `${Math.min(14, 10 + Math.sqrt(n))}px` }}
-            onMouseEnter={() => onHoverClass?.(label)} onMouseLeave={() => onHoverClass?.(null)}>
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: registry.colors[label] ?? '#888' }} />
-            {label} <span className="text-srag-muted">{n}</span>
-          </span>
-        ))}
       </div>
 
       <div className="max-h-56 overflow-y-auto px-1 pb-1">

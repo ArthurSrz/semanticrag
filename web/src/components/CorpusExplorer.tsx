@@ -1101,7 +1101,7 @@ function CorpusExplorer() {
             <h1 className="text-sm sm:text-lg md:text-display-mobile lg:text-display text-srag-light tracking-wide font-semibold">
               {APP_TITLE}
             </h1>
-            <p className="text-srag-light-muted mt-1 text-xs md:text-sm italic max-w-2xl hidden md:block">
+            <p className={`text-srag-light-muted mt-1 text-xs md:text-sm italic max-w-2xl ${currentQuery ? 'hidden' : 'hidden md:block'}`}>
               {APP_SUBTITLE}
             </p>
           </div>
@@ -1340,9 +1340,8 @@ function CorpusExplorer() {
                   </button>
                   {structureOpen && (
                     <StructurePanel className="rounded-none border-t-0 max-h-[40vh] overflow-y-auto"
-                      classes={classesShown} triples={triples} registry={displayRegistry}
-                      active={activeTriple} onSelect={setActiveTriple}
-                      onHoverClass={setHoveredClass} onOpenChunks={openTripleChunks} />
+                      triples={triples} registry={displayRegistry}
+                      active={activeTriple} onSelect={setActiveTriple} onOpenChunks={openTripleChunks} />
                   )}
                 </div>
               )}
@@ -1547,40 +1546,6 @@ function CorpusExplorer() {
               ×
             </button>
           </div>
-
-          {/* GraphRAG Context Analysis - Hidden on mobile for space */}
-          {searchPath && (
-            <div className="hidden md:block mb-3 p-3 bg-srag-dark rounded-srag-sm border border-srag-border">
-              <div className="text-xs font-medium text-srag-light mb-2">Knowledge Base Analysis</div>
-              <div className="text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-srag-light-muted">Communities:</span>
-                  <span className="text-srag-light">{searchPath.communities?.length || 0}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-srag-light-muted">Entities:</span>
-                  <span className="text-srag-light">{searchPath.entities?.length || 0}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-srag-light-muted">Relationships:</span>
-                  <span className="text-srag-light">{searchPath.relations?.length || 0}</span>
-                </div>
-              </div>
-              {searchPath.entities && searchPath.entities.length > 0 && (
-                <div className="mt-2">
-                  <div className="text-xs text-srag-light-muted mb-1">Key Entities Used:</div>
-                  <div className="text-xs text-srag-light max-h-16 overflow-y-auto">
-                    {searchPath.entities.slice(0, 5).map((entity: any, i: number) => (
-                      <div key={i} className="truncate">• {entity.id || entity.name || entity}</div>
-                    ))}
-                    {searchPath.entities.length > 5 && (
-                      <div className="text-srag-muted">... and {searchPath.entities.length - 5} more</div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             <div className="text-xs text-srag-light-muted mb-1 hidden md:block">Réponse:</div>
