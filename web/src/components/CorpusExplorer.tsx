@@ -101,13 +101,11 @@ import SchemaView from './SchemaView'
 import { classCounts, computeTriples, countUntyped, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
-  { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
-  { target: 'documents', title: 'Choisir les documents', text: 'Cochez un document ou plusieurs (sous-corpus). Avec plusieurs documents, chacun donne sa réponse. Le choix est gardé dans l’adresse de la page : ouvrez deux fenêtres pour comparer deux sous-corpus.' },
-  { target: 'question', title: 'Poser une question', text: 'Tapez votre question puis Entrée. Exemple : « Quelles relations entre les acteurs dans cet entretien ? »' },
-  { target: 'mode', title: 'Ascendant ou descendant', text: 'Ascendant part des entités précises du texte (questions factuelles) ; descendant part des grands thèmes du graphe (questions de synthèse).' },
-  { target: 'graphe', title: 'Lire le graphe', text: 'Chaque couleur est une classe de l’ontologie (voir la légende). Glisser pour tourner, molette pour zoomer, « Recentrer » pour tout voir. Cliquer une relation montre le passage du texte qui la fonde ; « PNG » enregistre la vue.' },
-  { target: 'reponse', title: 'La réponse et ses sources', text: 'Les entités du graphe sont colorées dans le texte, avec leur classe entre parenthèses. Survolez-en une : son nœud s’allume dans le graphe. Cliquez : sa fiche s’ouvre à droite. « Exporter » enregistre la réponse avec ses entités et relations.' },
-  { target: 'ontologie', title: 'L’ontologie', text: 'Les classes et relations que l’extraction cherche dans les textes. L’éditeur permet de les modifier et de les tester sur un extrait.' },
+  { target: 'documents', title: '1. Choisir les documents', text: 'Cochez un document ou plusieurs. Le schéma à gauche et le graphe à droite se limitent à cette sélection.' },
+  { target: 'question', title: '2. Poser une question', text: 'Tapez votre question puis Entrée. La réponse s’affiche à gauche ; chaque entité y est colorée selon sa classe, avec la classe entre parenthèses.' },
+  { target: 'schema-instancie', title: '3. Lire le schéma instancié', text: 'L’ontologie telle que les documents l’activent : taille d’une classe = entités, épaisseur d’un arc = relations, pointillé = jamais instancié, rouge = contraire à l’ontologie. Cliquez un arc pour voir ses relations dans le graphe.' },
+  { target: 'structure-tiroir', title: '4. Structure révélée', text: 'Les triples classe ─prédicat→ classe, comptés (et par document si vous en avez coché plusieurs). ¶ ouvre les extraits du texte qui les fondent.' },
+  { target: 'ariane', title: '5. Se repérer', text: 'Le fil d’Ariane indique où vous êtes : corpus, documents, question, relation, entité. Cliquez un segment pour y revenir.' },
 ]
 import LoadingWheel3D from './LoadingWheel3D'
 import { useDisplayRegistry } from '@/lib/ontology/registry'
@@ -415,13 +413,10 @@ function CorpusExplorer() {
   // Clear previous query results when book selection changes
   useEffect(() => {
     console.log(`📖 Book selection changed to: ${selectedBook}`)
-    // Clear previous query state to ensure fresh queries
-    setQueryAnswer('')
-    setShowAnswer(false)
-    setCurrentQuery('')
+    // La réponse reste affichée : elle porte sur les documents précédents, la prochaine question
+    // portera sur la nouvelle sélection. Seul le graphe est rechargé.
     setSearchPath(null)
     setDebugInfo(null)
-    setReconciliationData({ nodes: [], relationships: [] })
     setCurrentProcessingPhase(null)
     clearEntitySelection()
 

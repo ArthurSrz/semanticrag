@@ -33,7 +33,17 @@ export default function DocumentPicker({
 
   return (
     <details className={`relative ${disabled ? 'pointer-events-none opacity-50' : ''} ${className}`} data-tour="documents"
-      ref={el => { if (el && disabled) el.open = false }}>{/* se referme pendant une requête */}
+      ref={el => {
+        if (!el) return
+        if (disabled) el.open = false
+        // se referme au clic à l'extérieur et avec Échap
+        const close = (e: Event) => {
+          if (e instanceof KeyboardEvent ? e.key === 'Escape' : !el.contains(e.target as Node)) el.open = false
+        }
+        document.addEventListener('mousedown', close)
+        document.addEventListener('keydown', close)
+        return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+      }}>
       <summary className="srag-input cursor-pointer list-none truncate pr-6" title="Choisir les documents interrogés">
         {label}
         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-srag-muted">▾</span>

@@ -52,7 +52,7 @@ export default function GuidedTour({ id, steps, className = '' }: { id: string; 
   const [tutorial, setTutorial] = useState(false)
 
   useEffect(() => {
-    setTutorial(read(modeKey) === '1')
+    write(modeKey, null) // mode tutoriel retiré : on efface l'ancien réglage
     if (read(seenKey(id)) === '1') return
     write(seenKey(id), '1')
     // Laisser la page poser ses éléments avant de les pointer.
@@ -90,11 +90,7 @@ export default function GuidedTour({ id, steps, className = '' }: { id: string; 
       <button type="button" onClick={() => startTour(steps)} className={base} title="Visite guidée de la page, étape par étape">
         ? Visite
       </button>
-      <button type="button" onClick={toggle} aria-pressed={tutorial}
-        className={`${base} ${tutorial ? 'ring-2 ring-amber-400' : ''}`}
-        title={tutorial ? 'Désactiver le mode tutoriel' : 'Activer le mode tutoriel : des balises expliquent chaque élément de la page'}>
-        Mode tutoriel {tutorial ? 'activé' : ''}
-      </button>
+
     </div>
   )
 }
