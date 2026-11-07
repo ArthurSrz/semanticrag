@@ -11,8 +11,8 @@ import * as d3 from 'd3'
 import type { DisplayRegistry } from '@/lib/ontology/registry'
 import { predicateColor, predicateLabel, UNTYPED, type Triple } from '@/lib/ontology/triples'
 
-const W = 1000
-const H = 620
+const W = 640
+const H = 600
 const AUX = new Set(['Documents', 'Livres', 'Communautés', 'Extraits'])
 
 export default function SchemaView({
@@ -28,6 +28,13 @@ export default function SchemaView({
 }) {
   const ref = useRef<SVGSVGElement | null>(null)
   const simRef = useRef<d3.Simulation<any, any> | null>(null)
+  // Les rappels et la sélection vivent dans des refs : ni l'un ni l'autre ne relance la physique.
+  const cbRef = useRef({ onArcClick, onClassClick })
+  cbRef.current = { onArcClick, onClassClick }
+  const activeRef = useRef(active)
+  const restyleRef = useRef<() => void>(() => {})
+
+  useEffect(() => { activeRef.current = active; restyleRef.current() }, [active])
 
   useEffect(() => {
     if (!ref.current) return
@@ -75,11 +82,11 @@ export default function SchemaView({
 
     const maxN = Math.max(1, ...links.map((l) => l.n))
     const maxC = Math.max(1, ...nodes.map((d) => d.n))
-    const radius = (d: N) => Math.max(26 + 34 * Math.sqrt(d.n / maxC), 7 * d.id.length / 2 + 10)
+    const radius = (d: N) => Math.max(28 + 32 * Math.sqrt(d.n / maxC), 4.2 * d.id.length + 8)
     const width = (l: L) => (l.n ? 1.5 + 9 * (l.n / maxN) : 1)
     const stroke = (l: L) => (l.status === 'vide' ? '#4b5563' : l.status === 'hors' ? '#f59e0b' : predicateColor(l.p))
-    const isActive = (l: L) => !!active && !!l.triple && l.triple.s === active.s && l.triple.p === active.p && l.triple.t === active.t
-    const dim = (l: L) => (active && !isActive(l) ? 0.25 : 1)
+    const isActive = (l: L) => { const a = activeRef.current; return !!a && !!l.triple && l.triple.s === a.s && l.triple.p === a.p && l.triple.t === a.t }
+    const dim = (l: L) => (activeRef.current && !isActive(l) ? 0.2 : 1)
 
     const defs = svg.append('defs')
     const markers = new Set(links.map(stroke))
@@ -102,14 +109,15 @@ export default function SchemaView({
       .attr('stroke-opacity', dim)
       .attr('marker-end', (l) => `url(#arrow-${stroke(l).replace('#', '')})`)
       .style('cursor', (l) => (l.triple ? 'pointer' : 'default'))
-      .on('click', (_e, l) => { if (l.triple) onArcClick?.(isActive(l) ? null : l.triple) })
+      .on('click', (_e, l) => { if (l.triple) cbRef.current.onArcClick?.(isActive(l) ? null : l.triple) })
+    link.append('title').text((l) => (l.n ? `${predicateLabel(l.p)} · ${l.n} relation${l.n > 1 ? 's' : ''}` : `${predicateLabel(l.p)} : prévu par l'ontologie, jamais instancié ici`))
 
-    const labelG = g.append('g').selectAll('g').data(links).join('g')
+    const labelG = g.append('g').selectAll('g').data(links.filter((l) => l.n > 0)).join('g')
       .style('pointer-events', 'none').attr('opacity', dim)
     labelG.append('rect').attr('fill', '#0b0b0c').attr('fill-opacity', 0.85).attr('rx', 3)
     labelG.append('text')
-      .text((l) => (l.n ? `${predicateLabel(l.p)} · ${l.n}` : predicateLabel(l.p)))
-      .attr('font-size', (l) => (l.n ? 12 : 10)).attr('font-weight', (l) => (l.n ? 600 : 400))
+      .text((l) => `${predicateLabel(l.p)} · ${l.n}`)
+      .attr('font-size', 13).attr('font-weight', 600)
       .attr('fill', stroke).attr('text-anchor', 'middle').attr('dy', 4)
     labelG.each(function () {
       const t = d3.select(this).select<SVGTextElement>('text').node()!.getBBox()
@@ -118,7 +126,7 @@ export default function SchemaView({
 
     const node = g.append('g').selectAll('g').data(nodes).join('g')
       .style('cursor', 'pointer')
-      .on('click', (_e, d) => onClassClick?.(d.id))
+      .on('click', (_e, d) => cbRef.current.onClassClick?.(d.id))
       .call(d3.drag<SVGGElement, N>()
         .on('start', (e, d) => { if (!e.active) simRef.current?.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y })
         .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y })
@@ -130,13 +138,13 @@ export default function SchemaView({
       .attr('stroke-dasharray', (d) => (d.n ? null : '3 3'))
     node.append('text').text((d) => d.id)
       .attr('text-anchor', 'middle').attr('dy', (d) => (d.n ? -2 : 4))
-      .attr('font-size', 13).attr('font-weight', 700).attr('fill', (d) => (d.n ? '#0b0b0c' : '#9ca3af'))
+      .attr('font-size', 14).attr('font-weight', 700).attr('fill', (d) => (d.n ? '#0b0b0c' : '#9ca3af'))
     node.filter((d) => d.n > 0).append('text').text((d) => `${d.n} entité${d.n > 1 ? 's' : ''}`)
       .attr('text-anchor', 'middle').attr('dy', 14).attr('font-size', 11).attr('fill', '#0b0b0c')
 
     const sim = d3.forceSimulation<N>(nodes)
-      .force('link', d3.forceLink<N, L>(links).id((d) => d.id).distance(260).strength(0.5))
-      .force('charge', d3.forceManyBody().strength(-1400))
+      .force('link', d3.forceLink<N, L>(links).id((d) => d.id).distance(210).strength(0.5))
+      .force('charge', d3.forceManyBody().strength(-1100))
       .force('center', d3.forceCenter(W / 2, H / 2))
       .force('x', d3.forceX(W / 2).strength(0.06))
       .force('y', d3.forceY(H / 2).strength(0.08))
@@ -150,7 +158,7 @@ export default function SchemaView({
           const rs = radius(s), rt = radius(t)
           const sx = s.x! + (dx / dist) * rs, sy = s.y! + (dy / dist) * rs
           const tx = t.x! - (dx / dist) * (rt + 4), ty = t.y! - (dy / dist) * (rt + 4)
-          const dr = dist * (1.3 + l.rank * 0.5)
+          const dr = dist * (1.2 + l.rank * 0.9)
           return `M${sx},${sy}A${dr},${dr} 0 0,1 ${tx},${ty}`
         })
         labelG.attr('transform', (l) => {
@@ -159,22 +167,31 @@ export default function SchemaView({
           const mx = (s.x! + t.x!) / 2, my = (s.y! + t.y!) / 2
           const dx = t.x! - s.x!, dy = t.y! - s.y!
           const dist = Math.hypot(dx, dy) || 1
-          const off = 14 + l.rank * 16
+          const off = 16 + l.rank * 24
           return `translate(${mx - (dy / dist) * off},${my + (dx / dist) * off})`
         })
         node.attr('transform', (d) => `translate(${d.x},${d.y})`)
       })
-      // Une fois posé, tout le schéma tient dans le cadre.
-      .on('end', () => {
-        const box = g.node()?.getBBox()
-        if (!box || !box.width) return
-        const k = Math.min(1.05, 0.85 * Math.min(W / box.width, H / box.height))
-        const t = d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-(box.x + box.width / 2), -(box.y + box.height / 2))
-        svg.transition().duration(500).call(zoom.transform as never, t)
-      })
+    const fit = (animate: boolean) => {
+      const box = g.node()?.getBBox()
+      if (!box || !box.width) return
+      const k = Math.min(1.1, 0.9 * Math.min(W / box.width, H / box.height))
+      const t = d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-(box.x + box.width / 2), -(box.y + box.height / 2))
+      ;(animate ? svg.transition().duration(400) : svg).call(zoom.transform as never, t)
+    }
+    // Disposition calculée d'un coup (pas d'attente), puis la simulation ne fait que détendre.
+    sim.stop()
+    for (let i = 0; i < 200; i++) sim.tick()
+    sim.alpha(0.15).restart()
+    sim.on('end', () => fit(true))
+    requestAnimationFrame(() => fit(false))
+    restyleRef.current = () => {
+      link.attr('stroke-opacity', dim)
+      labelG.attr('opacity', dim)
+    }
     simRef.current = sim
     return () => { sim.stop() }
-  }, [registry, classes, triples, active, onArcClick, onClassClick])
+  }, [registry, classes, triples])
 
   return <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className={`w-full h-full ${className}`} />
 }

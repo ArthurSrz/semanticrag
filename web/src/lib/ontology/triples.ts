@@ -19,10 +19,15 @@ export const predicateLabel = (p: string) => p.toLowerCase().replace(/_/g, ' ')
 
 const PALETTE = ['#f28e2b', '#4e79a7', '#59a14f', '#e15759', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac']
 const colors = new Map<string, string>()
-/** Couleur stable par prédicat, dans l'ordre d'apparition ; les relations non typées restent grises. */
+/** Couleurs fixées par le rang des prédicats dans l'ontologie : un prédicat garde sa couleur d'une requête à l'autre. */
+export function primePredicateColors(onto?: { relations: Array<{ name: string }> }) {
+  colors.clear()
+  onto?.relations.forEach((r, i) => colors.set(normalizeType(r.name), PALETTE[i % PALETTE.length]))
+}
+/** Couleur stable par prédicat ; hors ontologie : repli par ordre d'apparition ; non typé : gris. */
 export function predicateColor(type: unknown): string {
   const p = predicateOf(type)
-  if (!colors.has(p)) colors.set(p, p === UNTYPED ? '#666666' : PALETTE[colors.size % PALETTE.length])
+  if (!colors.has(p)) colors.set(p, p === UNTYPED ? '#666666' : PALETTE[(colors.size + 5) % PALETTE.length])
   return colors.get(p)!
 }
 
@@ -43,27 +48,39 @@ export interface Triple {
   s: string; p: string; t: string
   n: number
   relIds: string[]
-  chunks: string[]
+  /** extraits qui fondent ces relations, avec leur document */
+  chunks: Array<{ id: string; book: string }>
+  /** nombre de documents distincts d'où viennent ces relations */
+  books: string[]
 }
 
-export const relId = (r: AnyRel) => r.id ?? `${r.source}->${r.target}`
+/** Identifiant d'une relation : deux prédicats entre les mêmes entités restent deux relations. */
+export const relId = (r: AnyRel) => `${r.id ?? `${r.source}->${r.target}`}#${predicateOf(r.type)}`
+export const bookOf = (x: { properties?: Record<string, any> } | undefined) =>
+  String(x?.properties?.books?.[0] ?? x?.properties?.book_id ?? x?.properties?.book_dir ?? '')
 
 export function computeTriples(data: { nodes: AnyNode[]; relationships: AnyRel[] }, reg: DisplayRegistry): Triple[] {
   const cls = new Map(data.nodes.map(n => [String(n.id), classOf(n, reg)]))
-  const out = new Map<string, Triple & { chunkSet: Set<string> }>()
+  const out = new Map<string, Triple & { chunkSet: Map<string, string>; bookSet: Set<string> }>()
   for (const r of data.relationships) {
     const s = cls.get(String(r.source)), t = cls.get(String(r.target))
     if (!s || !t) continue
     const p = predicateOf(r.type)
     const k = `${s}|${p}|${t}`
-    const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [], chunks: [], chunkSet: new Set<string>() }
+    const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], chunkSet: new Map<string, string>(), bookSet: new Set<string>() }
     tr.n++
     tr.relIds.push(relId(r))
-    for (const c of String(r.properties?.graphml_source_chunks ?? '').split('<SEP>')) if (c) tr.chunkSet.add(c)
+    const book = bookOf(r)
+    if (book) tr.bookSet.add(book)
+    for (const c of String(r.properties?.graphml_source_chunks ?? '').split('<SEP>')) if (c) tr.chunkSet.set(c, book)
     out.set(k, tr)
   }
   return Array.from(out.values())
-    .map(({ chunkSet, ...tr }) => ({ ...tr, chunks: Array.from(chunkSet) }))
+    .map(({ chunkSet, bookSet, ...tr }) => ({
+      ...tr,
+      chunks: Array.from(chunkSet.entries()).map(([id, book]) => ({ id, book })),
+      books: Array.from(bookSet),
+    }))
     .sort((a, b) => b.n - a.n)
 }
 
@@ -72,4 +89,27 @@ export function classCounts(data: { nodes: AnyNode[] }, reg: DisplayRegistry): A
   const m = new Map<string, number>()
   for (const n of data.nodes) { const c = classOf(n, reg); m.set(c, (m.get(c) ?? 0) + 1) }
   return Array.from(m.entries()).sort((a, b) => b[1] - a[1])
+}
+
+/** Lignes de /graph/schema (agrégat Neo4j par document) → classes et triples du corpus, sans instances. */
+export function fromSchemaRows(
+  rows: { classes: Array<{ c: string; book: string; n: number }>; triples: Array<{ s: string; p: string; t: string; book: string; n: number }> },
+  reg: DisplayRegistry,
+): { classes: Array<[string, number]>; triples: Triple[] } {
+  const label = (c: string) => reg.labels[normalizeType(c)] ?? UNKNOWN_CLASS
+  const cm = new Map<string, number>()
+  for (const r of rows.classes) { const c = label(r.c); cm.set(c, (cm.get(c) ?? 0) + r.n) }
+  const tm = new Map<string, Triple & { bookSet: Set<string> }>()
+  for (const r of rows.triples) {
+    const s = label(r.s), t = label(r.t), p = predicateOf(r.p)
+    const k = `${s}|${p}|${t}`
+    const tr = tm.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], bookSet: new Set<string>() }
+    tr.n += r.n
+    if (r.book) tr.bookSet.add(r.book)
+    tm.set(k, tr)
+  }
+  return {
+    classes: Array.from(cm.entries()).sort((a, b) => b[1] - a[1]),
+    triples: Array.from(tm.values()).map(({ bookSet, ...tr }) => ({ ...tr, books: Array.from(bookSet) })).sort((a, b) => b.n - a.n),
+  }
 }

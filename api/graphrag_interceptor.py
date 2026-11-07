@@ -602,6 +602,9 @@ class GraphRAGQueryInterceptor:
                     rel_data = {
                         'source': str(source),
                         'target': str(target),
+                        # Prédicat de l'ontologie porté par l'arête du GraphML : sans lui, la relation
+                        # arrive non typée à l'interface même quand l'extraction l'a typée.
+                        'type': str(relation.get('relation_type') or ''),
                         'description': str(description)[:200] if description else f'Relationship {i+1}',
                         'weight': float(relation.get('weight', relation.get('rank', 1.0))),
                         'rank': relation.get('rank', i + 1),

@@ -29,6 +29,10 @@ import TextChunkModal from './TextChunkModal'
 
 interface Node {
   id: string
+  docs?: number
+  isDoc?: boolean
+  depth?: number
+  hub?: boolean
   label?: string
   type?: string
   degree?: number
@@ -131,6 +135,10 @@ interface GraphVisualization3DForceProps {
   focusEntity?: { name: string; fly?: boolean } | null
   /** Mise en avant d'un sous-ensemble : relations (par id) ou classes ; le reste est estompé, jamais masqué. */
   filter?: { relIds?: Set<string>; classes?: Set<string> } | null
+  /** Disposition : secteurs par classe (défaut), force libre, ou radiale depuis les documents. */
+  layout?: 'classe' | 'libre' | 'radial'
+  /** Taille des nœuds : degré, ou nombre de documents où l'entité apparaît. */
+  sizeBy?: 'degre' | 'documents'
 }
 
 export default function GraphVisualization3DForce({
@@ -145,7 +153,11 @@ export default function GraphVisualization3DForce({
   registry,
   focusEntity = null,
   filter = null,
+  layout = 'classe',
+  sizeBy = 'degre',
 }: GraphVisualization3DForceProps) {
+  const layoutRef = useRef(layout)
+  const sizeByRef = useRef(sizeBy)
   const containerRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<any>(null)
   const registryRef = useRef<DisplayRegistry | undefined>(registry)
@@ -315,7 +327,7 @@ export default function GraphVisualization3DForce({
 
         // Configure node appearance
         graph.nodeAutoColorBy('group')
-        graph.nodeRelSize(11)
+        graph.nodeRelSize(9)
         graph.nodeResolution(8)
         graph.nodeVal((node: any) => node.val || 1)
         graph.nodeColor((node: any) => node.color || '#dfe4ea')
@@ -334,7 +346,7 @@ export default function GraphVisualization3DForce({
           const text = String(node.name || node.id)
           ctx.fillText(text.length > 26 ? text.slice(0, 25) + '…' : text, 256, 32)
           const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }))
-          sprite.scale.set(170, 21, 1)
+          sprite.scale.set(300, 38, 1)
           sprite.position.set(0, -(16 + 11 * Math.cbrt(node.val || 1)), 0)
           return sprite
         }) as any)
@@ -451,10 +463,13 @@ export default function GraphVisualization3DForce({
           const r = i < 0 ? SECTOR_RADIUS * 1.4 : SECTOR_RADIUS
           return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
         }
-        graph.d3Force('radial', null)
-        graph.d3Force('sectorX', d33.forceX((node: any) => anchor(node).x).strength(0.12))
-        graph.d3Force('sectorY', d33.forceY((node: any) => anchor(node).y).strength(0.12))
+        // Les forces lisent la disposition courante : changer de disposition ne fait que les réchauffer.
+        const sector = () => (layoutRef.current === 'classe' ? 0.12 : 0)
+        graph.d3Force('sectorX', d33.forceX((node: any) => anchor(node).x).strength(sector))
+        graph.d3Force('sectorY', d33.forceY((node: any) => anchor(node).y).strength(sector))
         graph.d3Force('flat', d33.forceZ(0).strength(0.2))
+        graph.d3Force('radial', d33.forceRadial((node: any) => 230 * (node.depth ?? 3), 0, 0)
+          .strength(() => (layoutRef.current === 'radial' ? 0.3 : 0)))
 
         console.log('✅ ForceGraph3D instance created successfully')
         graphRef.current = graph
@@ -634,7 +649,7 @@ export default function GraphVisualization3DForce({
         return true
       })
       .map(rel => ({
-        id: rel.id ?? `${rel.source}->${rel.target}`,
+        id: `${rel.id ?? `${rel.source}->${rel.target}`}#${predicateOf(rel.type)}`,
         source: String(rel.source),
         target: String(rel.target),
         type: rel.type || 'RELATED',
@@ -676,7 +691,7 @@ export default function GraphVisualization3DForce({
                           String(nodeId).startsWith('LIVRE_')
 
         const baseSize = Math.max(1.5, Math.sqrt(node.degree || 1))
-        const bookMultiplier = isBookNode ? 3 : 1  // Books are 3x larger
+        const bookMultiplier = isBookNode ? 1.8 : 1  // les documents, un peu plus gros
 
         // Get entity type for proper color matching with legend
         const entityType = getEntityType(node)
@@ -700,14 +715,30 @@ export default function GraphVisualization3DForce({
           name: getNodeName(node, nodeId),
           group: entityType, // Use entity type for group (used in force calculations)
           color: getNodeColor(node), // Pass full node to get color from entity_type property
-          val: baseSize * bookMultiplier // Books are significantly larger
-        }
+          val: baseSize * bookMultiplier, // Books are significantly larger
+          docs: Math.max(1, node.properties?.books?.length ?? 1),
+          isDoc: isBookNode,
+        } as Node
       })
 
     // Trois entités de plus fort degré par classe : étiquetées en permanence
     const byGroup = new Map<string, Node[]>()
     nodes.forEach(n => { const key = (n as any).group as string; const g = byGroup.get(key) ?? []; g.push(n); byGroup.set(key, g) })
     byGroup.forEach(list => list.sort((a: any, b: any) => (b.val || 0) - (a.val || 0)).slice(0, 3).forEach(n => { (n as any).hub = true }))
+
+    // Profondeur depuis les documents (disposition radiale) : parcours en largeur sur les liens
+    {
+      const adj = new Map<string, string[]>()
+      allValidLinks.forEach(l => { const a = String(l.source), b = String(l.target); adj.set(a, [...(adj.get(a) ?? []), b]); adj.set(b, [...(adj.get(b) ?? []), a]) })
+      const byId = new Map(nodes.map(n => [n.id, n]))
+      const queue = nodes.filter(n => n.isDoc).map(n => { n.depth = 0; return n.id })
+      while (queue.length) {
+        const id = queue.shift()!
+        const d = byId.get(id)!.depth!
+        for (const nb of adj.get(id) ?? []) { const m = byId.get(nb); if (m && m.depth === undefined) { m.depth = d + 1; queue.push(nb) } }
+      }
+      nodes.forEach(n => { if (n.depth === undefined) n.depth = 3 })
+    }
 
     // Create a Set of final valid node IDs for link filtering
     const finalValidNodeIds = new Set(nodes.map(n => n.id))
@@ -874,7 +905,7 @@ export default function GraphVisualization3DForce({
     const endId = (v: any) => (typeof v === 'object' ? v.id : v)
     const keepLink = (l: any) => !f
       || (f.relIds ? f.relIds.has(l.id) : true)
-      && (f.classes ? f.classes.has(l.source?.group) && f.classes.has(l.target?.group) : true)
+      && (f.classes ? f.classes.has(l.source?.group) || f.classes.has(l.target?.group) : true)
     const kept = new Set<string>()
     if (f) {
       if (f.classes) nodes.forEach((n: any) => { if (f.classes!.has(n.group)) kept.add(n.id) })
@@ -884,18 +915,30 @@ export default function GraphVisualization3DForce({
     const focused = fe ? nodes.find((n: any) => sameName(n.name, fe.name) || sameName(n.id, fe.name)) : null
     const untyped = (l: any) => predicateOf(l.type) === 'RELATED_TO'
     graph.nodeColor((n: any) => n === focused ? '#ffffff' : (!f || kept.has(n.id)) ? n.color : 'rgba(120,120,120,0.15)')
-    graph.nodeVal((n: any) => (n.val || 1) * (n === focused ? 4 : 1))
+    const size = (n: any) => (sizeByRef.current === 'documents' ? 1.5 * (n.docs || 1) ** 2 : (n.val || 1))
+    graph.nodeVal((n: any) => size(n) * (n === focused ? 4 : 1))
     // Les relations non typées (deux tiers d'un résultat) restent présentes mais en retrait.
     graph.linkColor((l: any) => !keepLink(l) ? 'rgba(80,80,80,0.08)' : untyped(l) ? 'rgba(140,140,140,0.18)' : predicateColor(l.type))
     graph.linkWidth((l: any) => (keepLink(l) && !untyped(l) ? (f?.relIds ? 2.5 : 1.4) : 0.6))
     graph.linkDirectionalArrowColor((l: any) => keepLink(l) && !untyped(l) ? predicateColor(l.type) : 'rgba(0,0,0,0)')
-    if (f?.relIds && kept.size) graph.zoomToFit(600, 80, (n: any) => kept.has(n.id))
-    return focused
+    return { focused, kept }
   }
-  useEffect(() => { filterRef.current = filter; applyStyles() }, [filter])
+  useEffect(() => {
+    filterRef.current = filter
+    const r = applyStyles()
+    if (filter?.relIds && r?.kept.size) graphRef.current?.zoomToFit(600, 80, (n: any) => r.kept.has(n.id))
+  }, [filter])
+  useEffect(() => {
+    layoutRef.current = layout
+    const graph = graphRef.current
+    if (!graph) return
+    graph.d3ReheatSimulation()
+    fitPendingRef.current = true
+  }, [layout])
+  useEffect(() => { sizeByRef.current = sizeBy; applyStyles() }, [sizeBy])
   useEffect(() => {
     focusRef.current = focusEntity
-    const node = applyStyles()
+    const node = applyStyles()?.focused
     if (focusEntity?.fly && node && node.x !== undefined) {
       const ratio = 1 + 250 / (Math.hypot(node.x, node.y, node.z) || 1)
       graphRef.current.cameraPosition({ x: node.x * ratio, y: node.y * ratio, z: node.z * ratio }, node, 1000)

@@ -98,7 +98,7 @@ import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
 import StructurePanel from './StructurePanel'
 import SchemaView from './SchemaView'
-import { classCounts, computeTriples, predicateLabel, type Triple } from '@/lib/ontology/triples'
+import { classCounts, computeTriples, fromSchemaRows, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
   { title: 'Explorer le corpus', text: 'Cette page interroge le graphe extrait des documents : une question, une réponse, et les entités et relations du graphe qui la fondent.' },
@@ -244,10 +244,26 @@ function CorpusExplorer() {
   const triples = useMemo(() => reconciliationData ? computeTriples(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
   const classesShown = useMemo(() => reconciliationData ? classCounts(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
   const [activeTriple, setActiveTriple] = useState<Triple | null>(null)
-  // Vue principale d'un résultat : le schéma instancié ; le graphe d'entités reste la vue de détail
-  const [view, setView] = useState<'schema' | 'entites'>('entites')
-  useEffect(() => { if (showAnswer) setView('schema') }, [showAnswer])
-  const [hoveredClassFromSchema, setHoveredClassFromSchema] = useState<string | null>(null)
+  // Catalogue (schéma instancié) : du corpus entier au repos, de la réponse après une question
+  const [scope, setScope] = useState<'corpus' | 'reponse'>('corpus')
+  const [corpusSchema, setCorpusSchema] = useState<{ classes: Array<[string, number]>; triples: Triple[]; raw: any } | null>(null)
+  const [structureOpen, setStructureOpen] = useState(false)
+  const [layout, setLayout] = useState<'classe' | 'libre' | 'radial'>('classe')
+  const [sizeBy, setSizeBy] = useState<'degre' | 'documents'>('degre')
+  useEffect(() => { if (queryAnswer) setScope('reponse') }, [queryAnswer])
+  useEffect(() => { primePredicateColors(displayRegistry.ontology) }, [displayRegistry])
+  useEffect(() => {
+    if (!checkedBooks.length) return
+    let cancelled = false
+    fetch(`/api/reconciliation/graph/schema?books=${encodeURIComponent(checkedBooks.join(','))}`)
+      .then(r => r.json())
+      .then(d => { if (!cancelled && d?.success) setCorpusSchema({ ...fromSchemaRows(d, displayRegistry), raw: d }) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [checkedBooks, displayRegistry])
+  const catalogue = scope === 'reponse' && triples.length > 0
+    ? { classes: classesShown, triples }
+    : corpusSchema ?? { classes: classesShown, triples }
   const [hoveredClass, setHoveredClass] = useState<string | null>(null)
   const graphFilter = useMemo(
     () => activeTriple ? { relIds: new Set(activeTriple.relIds) } : hoveredClass ? { classes: new Set([hoveredClass]) } : null,
@@ -556,6 +572,9 @@ function CorpusExplorer() {
 
         // Apply Connected Subgraph First filter (Principe #1: No orphans)
         // BUT: Always include book nodes (Principe #2: Books as core entities)
+        // Les extraits (chunks) n'ont pas de place dans une vue ontologique : ils restent dans les fiches.
+        const chunkIds = new Set(nodesData.nodes.filter((n: any) => n.labels?.includes('Chunk')).map((n: any) => n.id))
+        relationships = relationships.filter(rel => !chunkIds.has(rel.source) && !chunkIds.has(rel.target))
         const connectedNodeIds = new Set<string>()
         relationships.forEach(rel => {
           connectedNodeIds.add(rel.source)
@@ -564,7 +583,7 @@ function CorpusExplorer() {
 
         // Filter nodes: keep connected nodes OR book nodes (books are always visible per Principle #2)
         const connectedNodes = nodesData.nodes.filter(node =>
-          connectedNodeIds.has(node.id) || isBookNode(node)
+          !chunkIds.has(node.id) && (connectedNodeIds.has(node.id) || isBookNode(node))
         )
 
         console.log(`🔍 Debug Connected Subgraph First:`)
@@ -1057,7 +1076,7 @@ function CorpusExplorer() {
       </div>
 
       {/* Header - Responsive: Basile Minimalism with mobile support */}
-      <header className={`p-4 md:p-6 border-b border-srag-border relative transition-all duration-300 ${selectedEntityId ? 'md:mr-[450px]' : ''}`}>
+      <header className={`p-4 md:p-6 border-b border-srag-border relative transition-all duration-300`}>
         <div className="max-w-7xl mx-auto flex items-center gap-3 md:gap-4">
           {/* Mobile Menu Toggle */}
           <button
@@ -1099,7 +1118,7 @@ function CorpusExplorer() {
       </header>
 
       {/* Main Content - Adapts when side panel is open */}
-      <main className={`h-[calc(100vh-80px)] md:h-[calc(100vh-120px)] transition-all duration-300 ${selectedEntityId ? 'md:mr-[450px]' : ''}`}>
+      <main className={`h-[calc(100vh-80px)] md:h-[calc(100vh-120px)] transition-all duration-300`}>
         <div className="h-full flex flex-col">
           {/* Enhanced Query Bar with Controls - Responsive Basile Minimalism */}
           <div className="p-3 md:p-4 bg-srag-secondary border-b border-srag-border">
@@ -1192,6 +1211,29 @@ function CorpusExplorer() {
                 </div>
               </div>
 
+              {/* Fil d'Ariane : où l'on est, du corpus à l'entité ; chaque segment revient à cet état */}
+              <nav className="hidden md:flex flex-wrap items-center gap-1 text-xs text-srag-muted" data-tour="ariane" aria-label="Fil d'Ariane">
+                <button className="hover:text-srag-light" onClick={() => { setActiveTriple(null); clearEntitySelection(); setScope('corpus') }}>
+                  Corpus ({books.length})
+                </button>
+                <span>›</span>
+                <span className="text-srag-light-muted truncate max-w-[280px]" title={checkedBooks.map(id => books.find(b => b.id === id)?.name ?? id).join(', ')}>
+                  {checkedBooks.length === 1 ? (books.find(b => b.id === checkedBooks[0])?.name ?? checkedBooks[0]) : `${checkedBooks.length} documents`}
+                </span>
+                {currentQuery && (<>
+                  <span>›</span>
+                  <button className={`truncate max-w-[260px] hover:text-srag-light ${!activeTriple && !selectedEntityId ? 'text-[#E8C872]' : ''}`}
+                    onClick={() => { setActiveTriple(null); clearEntitySelection() }} title={currentQuery}>« {currentQuery} »</button>
+                </>)}
+                {activeTriple && (<>
+                  <span>›</span>
+                  <button className={`hover:text-srag-light ${!selectedEntityId ? 'text-[#E8C872]' : ''}`} onClick={() => clearEntitySelection()}>
+                    {activeTriple.s} ─{predicateLabel(activeTriple.p)}→ {activeTriple.t}
+                  </button>
+                </>)}
+                {selectedEntityName && (<><span>›</span><span className="text-[#E8C872]">{selectedEntityName}</span></>)}
+              </nav>
+
               {/* Mobile-only: Current settings indicator */}
               <div className="flex md:hidden items-center justify-between text-xs text-srag-light-muted">
                 <span>📖 {multiBook ? `${checkedBooks.length} documents` : (books.find(b => b.id === selectedBook)?.name || selectedBook)}</span>
@@ -1202,115 +1244,105 @@ function CorpusExplorer() {
 
           {/* 3D Force Graph Visualization with Provenance Panel */}
           <div className="flex-1 flex bg-black relative">
+            {/* Colonne de lecture : la réponse (la page lue) et le catalogue (schéma instancié) */}
+            <aside className="hidden md:flex w-[460px] shrink-0 flex-col border-r border-srag-border bg-srag-dark" data-tour="catalogue">
+              {showAnswer && (
+                <section className="flex flex-col max-h-[42vh] shrink-0 border-b border-srag-border" data-tour="reponse">
+                  <div className="flex items-center gap-2 px-4 pt-3 pb-1">
+                    <h3 className="text-sm font-medium text-srag-light flex-1">Réponse</h3>
+                    <button onClick={() => exportAnswer('md')} className="srag-btn-ghost text-xs px-2 py-1" title="Réponse, entités et relations en Markdown">Exporter .md</button>
+                    <button onClick={() => exportAnswer('json')} className="srag-btn-ghost text-xs px-2 py-1" title="Données complètes">.json</button>
+                    <button onClick={() => setShowAnswer(false)} className="srag-btn-ghost text-base px-2" aria-label="Fermer la réponse">×</button>
+                  </div>
+                  <div className="overflow-y-auto px-4 pb-3">
+                    <HighlightedText text={queryAnswer} entities={coloredEntities}
+                      className="text-sm text-srag-light leading-relaxed break-words whitespace-pre-wrap"
+                      onEntityClick={handleEntityClick} onEntityHover={e => setHoveredEntityName(e?.id ?? null)} showTooltip={true} />
+                  </div>
+                </section>
+              )}
+              <section className="flex-1 min-h-0 flex flex-col" data-tour="schema-instancie">
+                <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs">
+                  <h3 className="text-sm font-medium text-srag-light flex-1">Schéma instancié</h3>
+                  {triples.length > 0 && corpusSchema && (
+                    <div className="flex rounded-srag-sm border border-srag-border overflow-hidden">
+                      {(['reponse', 'corpus'] as const).map(sc => (
+                        <button key={sc} onClick={() => setScope(sc)}
+                          className={`px-2 py-0.5 ${scope === sc ? 'bg-srag-light text-srag-dark' : 'text-srag-light-muted hover:text-srag-light'}`}>
+                          {sc === 'reponse' ? 'réponse' : 'corpus'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <p className="px-4 pb-1 text-[11px] text-srag-muted">
+                  {scope === 'corpus' || triples.length === 0
+                    ? `${checkedBooks.length} document${checkedBooks.length > 1 ? 's' : ''} · ${catalogue.classes.reduce((a, c) => a + c[1], 0)} entités · ${catalogue.triples.filter(t => t.p !== 'RELATED_TO').reduce((a, t) => a + t.n, 0)} relations typées`
+                    : 'L’ontologie telle que cette réponse l’active : cliquer un arc filtre les entités.'}
+                </p>
+                <div className="flex-1 min-h-0">
+                  {catalogue.triples.length > 0 || catalogue.classes.length > 0 ? (
+                    <SchemaView registry={displayRegistry} classes={catalogue.classes} triples={catalogue.triples} active={activeTriple}
+                      onArcClick={(t) => setActiveTriple(scope === 'reponse' || triples.length > 0 ? t : null)}
+                      onClassClick={(c) => setHoveredClass(prev => (prev === c ? null : c))} />
+                  ) : (
+                    <p className="px-4 py-6 text-xs text-srag-muted">Chargement du schéma du corpus…</p>
+                  )}
+                </div>
+                <p className="px-4 pb-2 text-[10px] text-srag-muted">
+                  Taille : entités · épaisseur : relations · pointillé : prévu, jamais instancié · orange : hors ontologie
+                </p>
+              </section>
+            </aside>
+
             {/* Main Graph Container */}
             <div className="flex-1 bg-black relative" data-tour="graphe">
               {/* Hexagonal Processing Indicator - Similar to startup animation */}
               {/* Positioned inside graph container to avoid viewport-relative shifts */}
               {/* Only shows during query processing, NOT during initial graph loading */}
               {isProcessing && !isLoadingGraph && (
-                <div className="absolute top-8 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
-                  {/* Hexagon Assembly Animation - LARGER and MORE VISIBLE with blue glow */}
-                  <div className="relative w-40 h-40">
-                    <svg viewBox="0 0 200 200" className="w-full h-full">
-                      <style>{`
-                        @keyframes hexBlueWhite1 {
-                          0%, 100% { stroke: #3b82f6; opacity: 0.6; filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.4)); }
-                          50% { stroke: #ffffff; opacity: 1; filter: drop-shadow(0 0 25px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 35px rgba(59, 130, 246, 0.8)); }
-                        }
-                        @keyframes hexBlueWhite2 {
-                          0%, 100% { stroke: #3b82f6; opacity: 0.4; }
-                          50% { stroke: #ffffff; opacity: 0.9; }
-                        }
-                        @keyframes hexBlueWhite3 {
-                          0%, 100% { stroke: #3b82f6; opacity: 0.3; }
-                          50% { stroke: #ffffff; opacity: 0.85; }
-                        }
-                        @keyframes shelfBlueWhite {
-                          0%, 100% { stroke: #3b82f6; opacity: 0.3; }
-                          50% { stroke: #ffffff; opacity: 1; }
-                        }
-                        @keyframes rotateHex { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-                        .proc-hex-main { animation: hexBlueWhite1 1.5s ease-in-out infinite; }
-                        .proc-hex-top { animation: hexBlueWhite2 1.5s ease-in-out 0.1s infinite; }
-                        .proc-hex-bl { animation: hexBlueWhite3 1.5s ease-in-out 0.2s infinite; }
-                        .proc-hex-br { animation: hexBlueWhite3 1.5s ease-in-out 0.3s infinite; }
-                        .proc-shelf { animation: shelfBlueWhite 1s ease-in-out infinite; }
-                        .proc-rotate { animation: rotateHex 8s linear infinite; transform-origin: center; }
-                      `}</style>
-
-                      {/* Rotating outer ring */}
-                      <g className="proc-rotate">
-                        <circle cx="100" cy="75" r="70" stroke="#3b82f6" strokeWidth="1" fill="none" opacity="0.3" strokeDasharray="8 4" />
-                      </g>
-
-                      {/* Central hexagon - LARGER stroke */}
-                      <polygon
-                        className="proc-hex-main"
-                        points="100,35 135,55 135,95 100,115 65,95 65,55"
-                        stroke="#3b82f6"
-                        strokeWidth="3"
-                        fill="rgba(59, 130, 246, 0.1)"
-                      />
-
-                      {/* Book shelves inside - brighter */}
-                      <line className="proc-shelf" x1="75" y1="60" x2="125" y2="60" stroke="#60a5fa" strokeWidth="2" style={{ animationDelay: '0s' }} />
-                      <line className="proc-shelf" x1="78" y1="72" x2="122" y2="72" stroke="#60a5fa" strokeWidth="2" style={{ animationDelay: '0.15s' }} />
-                      <line className="proc-shelf" x1="80" y1="84" x2="120" y2="84" stroke="#60a5fa" strokeWidth="2" style={{ animationDelay: '0.3s' }} />
-                      <line className="proc-shelf" x1="83" y1="96" x2="117" y2="96" stroke="#60a5fa" strokeWidth="2" style={{ animationDelay: '0.45s' }} />
-
-                      {/* Top hexagon */}
-                      <polygon
-                        className="proc-hex-top"
-                        points="100,10 125,24 125,52 100,66 75,52 75,24"
-                        stroke="#60a5fa"
-                        strokeWidth="2"
-                        fill="none"
-                      />
-
-                      {/* Bottom left hexagon */}
-                      <polygon
-                        className="proc-hex-bl"
-                        points="65,95 90,109 90,137 65,151 40,137 40,109"
-                        stroke="#60a5fa"
-                        strokeWidth="2"
-                        fill="none"
-                      />
-
-                      {/* Bottom right hexagon */}
-                      <polygon
-                        className="proc-hex-br"
-                        points="135,95 160,109 160,137 135,151 110,137 110,109"
-                        stroke="#60a5fa"
-                        strokeWidth="2"
-                        fill="none"
-                      />
-                    </svg>
-                  </div>
-                  {/* Processing text below hexagon */}
-                  <div className="text-center mt-2 text-blue-400 text-sm font-medium animate-pulse">
-                    Exploration en cours...
-                  </div>
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[60] pointer-events-none rounded-srag-md border border-srag-border bg-srag-secondary/90 px-4 py-2 text-xs text-srag-light-muted flex items-center gap-3">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#E8C872] animate-pulse" />
+                  <span>{currentProcessingPhase || 'Lecture du corpus…'}</span>
+                  <span className="tabular-nums text-srag-muted">{elapsedTime}s</span>
                 </div>
               )}
-              {showAnswer && triples.length > 0 && (
-                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex rounded-srag-sm border border-srag-border bg-srag-secondary text-xs" data-tour="vues">
-                  {(['schema', 'entites'] as const).map(v => (
-                    <button key={v} onClick={() => setView(v)}
-                      className={`px-3 py-1 ${view === v ? 'bg-srag-light text-srag-dark' : 'text-srag-light-muted hover:text-srag-light'}`}
-                      title={v === 'schema' ? 'L\'ontologie telle que ce résultat l\'instancie' : 'Les entités et leurs relations'}>
-                      {v === 'schema' ? 'Schéma instancié' : 'Entités'}
-                    </button>
-                  ))}
+              {!isProcessing && reconciliationData && (
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 hidden md:flex items-center gap-2 text-xs text-srag-light-muted" data-tour="disposition">
+                  <label className="flex items-center gap-1">Disposition
+                    <select className="srag-input py-0.5 text-xs" value={layout} onChange={e => setLayout(e.target.value as typeof layout)}>
+                      <option value="classe">par classe</option>
+                      <option value="libre">libre</option>
+                      <option value="radial">radiale depuis les documents</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1">Taille
+                    <select className="srag-input py-0.5 text-xs" value={sizeBy} onChange={e => setSizeBy(e.target.value as typeof sizeBy)}>
+                      <option value="degre">degré</option>
+                      <option value="documents">nombre de documents</option>
+                    </select>
+                  </label>
                 </div>
               )}
-              {showAnswer && view === 'schema' && triples.length > 0 && (
-                <div className="absolute inset-0 z-10 bg-black" data-tour="schema-instancie">
-                  <SchemaView registry={displayRegistry} classes={classesShown} triples={triples} active={activeTriple}
-                    onArcClick={(t) => { setActiveTriple(t); if (t) setView('entites') }}
-                    onClassClick={(c) => { setHoveredClass(c); setView('entites') }} />
-                  <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[11px] text-srag-muted">
-                    Taille d&apos;une classe : entités mobilisées · épaisseur d&apos;un arc : relations · pointillé : prévu par l&apos;ontologie, jamais instancié · orange : hors ontologie · clic : détail dans les entités
-                  </p>
+              {/* Tiroir « Structure révélée », replié sur une ligne de résumé */}
+              {triples.length > 0 && (
+                <div className="absolute bottom-0 left-0 right-0 z-20 hidden md:block" data-tour="structure-tiroir">
+                  <button type="button" onClick={() => setStructureOpen(o => !o)}
+                    className="w-full flex items-center justify-between border-t border-srag-border bg-srag-secondary/95 px-4 py-1.5 text-xs text-srag-light-muted hover:text-srag-light">
+                    <span>
+                      <span className="font-medium text-srag-light">Structure révélée</span>
+                      {' · '}{triples.filter(t => t.p !== 'RELATED_TO').reduce((a, t) => a + t.n, 0)} relations typées
+                      {' · '}{triples.filter(t => t.p === 'RELATED_TO').reduce((a, t) => a + t.n, 0)} non typées
+                      {activeTriple && <span className="ml-2 text-[#E8C872]">filtre : {activeTriple.s} ─{predicateLabel(activeTriple.p)}→ {activeTriple.t}</span>}
+                    </span>
+                    <span>{structureOpen ? '▾' : '▴'}</span>
+                  </button>
+                  {structureOpen && (
+                    <StructurePanel className="rounded-none border-t-0 max-h-[40vh] overflow-y-auto"
+                      classes={classesShown} triples={triples} registry={displayRegistry}
+                      active={activeTriple} onSelect={setActiveTriple}
+                      onHoverClass={setHoveredClass} onOpenChunks={openTripleChunks} />
+                  )}
                 </div>
               )}
               <GraphErrorBoundary>
@@ -1326,6 +1358,8 @@ function CorpusExplorer() {
                   registry={displayRegistry}
                   focusEntity={focusEntity}
                   filter={graphFilter}
+                  layout={layout}
+                  sizeBy={sizeBy}
               />
 
             {showLoadingOverlay && (
@@ -1461,7 +1495,7 @@ function CorpusExplorer() {
       {showAnswer && (
         <div
           data-tour="reponse"
-          className="srag-panel fixed bottom-0 left-0 right-0 md:bottom-4 md:left-4 md:right-auto w-full md:w-[400px] md:max-h-[45vh] overflow-hidden text-srag-light shadow-srag-lg z-30 rounded-t-2xl md:rounded-srag-md safe-area-bottom flex flex-col"
+          className="md:hidden srag-panel fixed bottom-0 left-0 right-0 w-full overflow-hidden text-srag-light shadow-srag-lg z-30 rounded-t-2xl safe-area-bottom flex flex-col"
           style={{
             height: typeof window !== 'undefined' && window.innerWidth < 768 ? `${answerPanelHeight}vh` : undefined,
             maxHeight: typeof window !== 'undefined' && window.innerWidth < 768 ? `${answerPanelHeight}vh` : undefined
@@ -1561,15 +1595,6 @@ function CorpusExplorer() {
             </div>
           </div>
         </div>
-      )}
-
-      {showAnswer && triples.length > 0 && !selectedEntityId && (
-        <StructurePanel
-          className="hidden md:block fixed bottom-4 right-4 w-[400px] z-30 shadow-srag-lg"
-          classes={classesShown} triples={triples} registry={displayRegistry}
-          active={activeTriple} onSelect={setActiveTriple}
-          onHoverClass={setHoveredClass} onOpenChunks={openTripleChunks}
-        />
       )}
 
       {/* TextChunkModal for entity source exploration */}

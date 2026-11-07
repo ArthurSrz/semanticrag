@@ -24,7 +24,7 @@ export interface DisplayRegistry {
   ontology?: Ontology
 }
 
-const BOOK_COLOR = '#ffd700'
+const BOOK_COLOR = '#E8C872' // l'or des documents, une seule valeur dans toute l'interface
 const COMMUNITY_COLOR = '#ff69b4'
 
 export const BORGES_REGISTRY: DisplayRegistry = {
