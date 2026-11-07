@@ -612,9 +612,13 @@ def enrich_nodes_with_graphml(G, entity_names, book_id=None):
 def predicate_of(rel: Dict[str, Any]) -> str:
     """Prédicat de l'ontologie porté par une relation : celui du GraphML, sinon celui remonté par
     GraphRAG s'il en a la forme (MAJUSCULES_SOULIGNÉES) ; jamais une phrase de description."""
+    import unicodedata
     for candidate in (rel.get('graphml_type'), rel.get('type')):
-        t = clean_quotes(str(candidate or '')).strip()
-        if t and re.fullmatch(r'[A-Z][A-Z0-9_]*', t) and t not in ('GRAPHRAG_PATH', 'RELATED'):
+        raw = clean_quotes(str(candidate or '')).strip()
+        # Le modèle écrit « porte_sur » ou « situé dans » : même prédicat que PORTE_SUR / SITUE_DANS.
+        t = unicodedata.normalize('NFD', raw).encode('ascii', 'ignore').decode().upper()
+        t = re.sub(r'[\s-]+', '_', t)
+        if t and len(raw.split()) <= 4 and re.fullmatch(r'[A-Z][A-Z0-9_]*', t) and t not in ('GRAPHRAG_PATH', 'RELATED'):
             return t
     return 'RELATED_TO'
 

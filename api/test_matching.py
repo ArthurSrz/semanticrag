@@ -54,6 +54,8 @@ def test_predicate():
     assert predicate_of({'type': 'Le chercheur participe.', 'graphml_type': 'REALISE'}) == 'REALISE'
     assert predicate_of({'type': 'A_UNE_OPINION_SUR'}) == 'A_UNE_OPINION_SUR'
     assert predicate_of({'type': 'Une phrase de description.'}) == 'RELATED_TO'
+    assert predicate_of({'type': 'porte_sur'}) == 'PORTE_SUR'
+    assert predicate_of({'graphml_type': 'situé dans'}) == 'SITUE_DANS'
 
 
 if __name__ == '__main__':

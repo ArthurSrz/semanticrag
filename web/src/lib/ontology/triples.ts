@@ -13,7 +13,9 @@ export const isStructural = (type: unknown) => STRUCTURAL.has(String(type || '')
 
 /** Prédicat de l'ontologie (MAJUSCULES_SOULIGNÉES) ; tout autre libellé (phrase, lien technique) est non typé. */
 export function predicateOf(type: unknown): string {
-  const t = String(type || '').trim()
+  const raw = String(type || '').trim()
+  // « porte_sur », « situé dans » : même prédicat que PORTE_SUR, SITUE_DANS (une phrase reste non typée)
+  const t = raw.split(/\s+/).length <= 4 ? normalizeType(raw.replace(/[\s-]+/g, '_')) : raw
   return /^[A-Z][A-Z0-9_]*$/.test(t) && !['GRAPHRAG_PATH', 'RELATED'].includes(t) && !STRUCTURAL.has(t)
     ? t : UNTYPED
 }
