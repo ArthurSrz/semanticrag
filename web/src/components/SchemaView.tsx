@@ -104,7 +104,7 @@ export default function SchemaView({
 
     const link = g.append('g').selectAll('path').data(links).join('path')
       .attr('fill', 'none').attr('stroke', stroke).attr('stroke-width', width)
-      .attr('stroke-dasharray', (l) => (l.status === 'vide' ? '4 5' : null))
+      .attr('stroke-dasharray', (l) => (l.status === 'vide' ? '4 5' : l.status === 'hors' ? '2 3' : null))
       .attr('stroke-opacity', dim)
       .attr('marker-end', (l) => `url(#arrow-${stroke(l).replace('#', '')})`)
       .style('cursor', (l) => (l.triple ? 'pointer' : 'default'))

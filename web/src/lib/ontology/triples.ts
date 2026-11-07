@@ -24,7 +24,7 @@ export const predicateLabel = (p: string) => p.toLowerCase().replace(/_/g, ' ')
 
 // Ni rouge ni orange : le rouge est réservé aux relations qui contredisent l'ontologie
 const PALETTE = ['#4e79a7', '#59a14f', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#a0cbe8', '#8cd17d', '#bab0ac']
-export const NONCONFORM_COLOR = '#ef4444'
+export const NONCONFORM_COLOR = '#ffffff' // blanc pointillé + ⚠ : aucune classe n'est blanche
 const colors = new Map<string, string>()
 /** Couleurs fixées par le rang des prédicats dans l'ontologie : un prédicat garde sa couleur d'une requête à l'autre. */
 export function primePredicateColors(onto?: { relations: Array<{ name: string }> }) {
@@ -70,13 +70,16 @@ export const bookOf = (x: { properties?: Record<string, any> } | undefined) =>
 
 export function computeTriples(data: { nodes: AnyNode[]; relationships: AnyRel[] }, reg: DisplayRegistry): Triple[] {
   const cls = new Map(data.nodes.map(n => [String(n.id), classOf(n, reg)]))
+  const allowed = allowedTriples(reg.ontology)
   const out = new Map<string, Triple & { chunkSet: Map<string, string>; bookSet: Set<string> }>()
   for (const r of data.relationships) {
     if (isStructural(r.type)) continue
     const p = predicateOf(r.type)
     if (p === UNTYPED) continue // hors ontologie : comptée par countUntyped, jamais affichée comme relation
-    const s = cls.get(String(r.source)), t = cls.get(String(r.target))
+    let s = cls.get(String(r.source)), t = cls.get(String(r.target))
     if (!s || !t) continue
+    // Le graphe GraphRAG n'est pas orienté : une relation lue à l'envers est remise dans le sens déclaré
+    if (!allowed.has(`${s}|${p}|${t}`) && allowed.has(`${t}|${p}|${s}`)) [s, t] = [t, s]
     const k = `${s}|${p}|${t}`
     const tr = out.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], byBook: {} as Record<string, number>, chunkSet: new Map<string, string>(), bookSet: new Set<string>() }
     tr.n++
@@ -111,8 +114,12 @@ export function fromSchemaRows(
   const cm = new Map<string, number>()
   for (const r of rows.classes) { const c = label(r.c); cm.set(c, (cm.get(c) ?? 0) + r.n) }
   const tm = new Map<string, Triple & { bookSet: Set<string> }>()
+  const allowed = allowedTriples(reg.ontology)
   for (const r of rows.triples) {
-    const s = label(r.s), t = label(r.t), p = predicateOf(r.p)
+    let s = label(r.s), t = label(r.t)
+    const p = predicateOf(r.p)
+    if (p === UNTYPED || isStructural(r.p)) continue
+    if (!allowed.has(`${s}|${p}|${t}`) && allowed.has(`${t}|${p}|${s}`)) [s, t] = [t, s]
     const k = `${s}|${p}|${t}`
     const tr = tm.get(k) ?? { s, p, t, n: 0, relIds: [] as string[], chunks: [] as Triple['chunks'], books: [] as string[], byBook: {} as Record<string, number>, bookSet: new Set<string>() }
     tr.n += r.n
@@ -138,4 +145,4 @@ export function allowedTriples(onto?: { relations: Array<{ name: string; domain?
 }
 /** Un triple est conforme s'il respecte le domaine et le co-domaine déclarés du prédicat. */
 export const isConform = (t: { s: string; p: string; t: string }, allowed: Set<string>) =>
-  allowed.size === 0 || allowed.has(`${t.s}|${t.p}|${t.t}`)
+  allowed.size === 0 || allowed.has(`${t.s}|${t.p}|${t.t}`) || allowed.has(`${t.t}|${t.p}|${t.s}`)

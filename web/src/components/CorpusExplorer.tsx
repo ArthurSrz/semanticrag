@@ -1296,7 +1296,7 @@ function CorpusExplorer() {
                   )}
                 </div>
                 <p className="px-4 pb-2 text-[10px] text-srag-muted">
-                  Taille : entités · épaisseur : relations · pointillé : prévu, jamais instancié · rouge : contraire à l&apos;ontologie
+                  Taille : entités · épaisseur : relations · pointillé gris : prévu, jamais instancié · pointillé blanc : contraire à l&apos;ontologie
                 </p>
               </section>
             </aside>

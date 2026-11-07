@@ -24,7 +24,7 @@ import { isStructural, predicateColor, predicateLabel, predicateOf } from '@/lib
 
 /** Classes de l'ontologie disposées en secteurs ; les documents restent au centre. */
 const AUX_LABELS = new Set(['Documents', 'Livres', 'Communautés', 'Extraits'])
-const SECTOR_RADIUS = 650
+const SECTOR_RADIUS = 320
 import TextChunkModal from './TextChunkModal'
 
 interface Node {
@@ -476,7 +476,7 @@ export default function GraphVisualization3DForce({
         if (containerRef.current && 'ResizeObserver' in window) {
           new ResizeObserver(([entry]) => {
             const { width, height } = entry.contentRect
-            if (width && height) { graph.width(width); graph.height(height) }
+            if (width && height) { graph.width(width); graph.height(height); graph.zoomToFit(400, 40) }
           }).observe(containerRef.current)
         }
         setIsLoading(false)
