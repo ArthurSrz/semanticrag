@@ -721,7 +721,7 @@ function CorpusExplorer() {
           console.log('📖 Book results:', result.book_results)
 
           // Show answer from all books
-          let combinedAnswer = 'No relevant results found across the books.'
+          let combinedAnswer = 'Aucun des documents choisis ne permet de répondre à cette question.'
 
           if (result.book_results && Array.isArray(result.book_results)) {
             console.log(`📋 Processing ${result.book_results.length} book results`)
@@ -733,14 +733,14 @@ function CorpusExplorer() {
                 return isValid
               })
               .map((r: any) => {
-                const bookName = r.book_id ? r.book_id.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : 'Unknown Book'
-                return `📖 **${bookName}**:\n${r.answer}`
+                const bookName = books.find(b => b.id === r.book_id)?.name ?? r.book_id ?? 'Document'
+                return `## ${bookName}\n${r.answer}`
               })
 
             console.log(`✅ ${validResults.length} valid results after filtering`)
 
             if (validResults.length > 0) {
-              combinedAnswer = validResults.join('\n\n---\n\n')
+              combinedAnswer = validResults.join('\n\n')
             } else {
               console.warn('⚠️ No valid results - all answers were filtered out')
             }

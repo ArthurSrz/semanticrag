@@ -1613,6 +1613,9 @@ def search_nodes_from_graphrag():
 # Lock for thread-safe access to graphrag_interceptor in parallel queries
 _graphrag_lock = threading.Lock()
 
+_book_query_lock = threading.Lock()
+
+
 def _query_single_book(book_id: str, query: str, mode: str) -> Dict[str, Any]:
     """
     Query a single book with GraphRAG (thread-safe helper for parallel execution).
@@ -1621,8 +1624,17 @@ def _query_single_book(book_id: str, query: str, mode: str) -> Dict[str, Any]:
     book_start_time = time.time()
 
     try:
-        graphrag_instance = get_local_graphrag(book_id)
+        # Une seule instance GraphRAG globale, rechargée à chaque changement de document :
+        # deux documents interrogés en même temps se voleraient l'instance (la réponse d'un
+        # document attribuée à l'autre). Les requêtes passent donc une par une.
+        _book_query_lock.acquire()
+        try:
+            graphrag_instance = get_local_graphrag(book_id)
+        except Exception:
+            _book_query_lock.release()
+            raise
         if not graphrag_instance:
+            _book_query_lock.release()
             logger.warning(f"⚠️ Could not initialize GraphRAG for {book_id}")
             return {
                 'book_id': book_id,
@@ -1632,7 +1644,12 @@ def _query_single_book(book_id: str, query: str, mode: str) -> Dict[str, Any]:
 
         logger.info(f"🔍 Running GraphRAG query on {book_id}: '{query}'")
         graphrag_interceptor.reset_analysis()
-        result = graphrag_instance.query(query, param=QueryParam(mode=mode))
+        try:
+            result = graphrag_instance.query(
+                f"{query}\n\n(Réponds en français, uniquement à partir de ce document.)",
+                param=QueryParam(mode=mode))
+        finally:
+            _book_query_lock.release()
 
         book_processing_time = time.time() - book_start_time
 
@@ -1707,7 +1724,7 @@ def query_multi_book():
 
         # Query all books in parallel using ThreadPoolExecutor
         # Limit to 4 workers to avoid overwhelming the system (LLM API rate limits, memory)
-        max_workers = min(4, len(available_books))
+        max_workers = 1  # voir _book_query_lock : l'instance GraphRAG est partagée
         logger.info(f"🚀 Starting parallel execution with {max_workers} workers for {len(available_books)} books")
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
