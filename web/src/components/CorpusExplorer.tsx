@@ -262,7 +262,8 @@ function CorpusExplorer() {
       .catch(() => {})
     return () => { cancelled = true }
   }, [checkedBooks, displayRegistry])
-  const catalogue = scope === 'reponse' && triples.length > 0
+  const hasAnswer = !!queryAnswer && triples.length > 0
+  const catalogue = scope === 'reponse' && hasAnswer
     ? { classes: classesShown, triples }
     : corpusSchema ?? { classes: classesShown, triples }
   const [hoveredClass, setHoveredClass] = useState<string | null>(null)
@@ -1273,7 +1274,7 @@ function CorpusExplorer() {
               <section className="flex-1 min-h-0 flex flex-col" data-tour="schema-instancie">
                 <div className="flex items-center gap-2 px-4 pt-3 pb-1 text-xs">
                   <h3 className="text-sm font-medium text-srag-light flex-1">Schéma instancié</h3>
-                  {triples.length > 0 && corpusSchema && (
+                  {hasAnswer && corpusSchema && (
                     <div className="flex rounded-srag-sm border border-srag-border overflow-hidden">
                       {(['reponse', 'corpus'] as const).map(sc => (
                         <button key={sc} onClick={() => setScope(sc)}
@@ -1285,14 +1286,14 @@ function CorpusExplorer() {
                   )}
                 </div>
                 <p className="px-4 pb-1 text-[11px] text-srag-muted">
-                  {scope === 'corpus' || triples.length === 0
+                  {scope === 'corpus' || !hasAnswer
                     ? `${checkedBooks.length} document${checkedBooks.length > 1 ? 's' : ''} · ${catalogue.classes.reduce((a, c) => a + c[1], 0)} entités · ${catalogue.triples.reduce((a, t) => a + t.n, 0)} relations`
                     : 'L’ontologie telle que cette réponse l’active : cliquer un arc filtre les entités.'}
                 </p>
                 <div className="flex-1 min-h-0">
                   {catalogue.triples.length > 0 || catalogue.classes.length > 0 ? (
                     <SchemaView registry={displayRegistry} classes={catalogue.classes} triples={catalogue.triples} active={activeTriple}
-                      onArcClick={(t) => setActiveTriple(scope === 'reponse' || triples.length > 0 ? t : null)}
+                      onArcClick={(t) => setActiveTriple(hasAnswer ? t : null)}
                       onClassClick={(c) => setHoveredClass(prev => (prev === c ? null : c))} />
                   ) : (
                     <p className="px-4 py-6 text-xs text-srag-muted">Chargement du schéma du corpus…</p>
