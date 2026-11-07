@@ -130,7 +130,7 @@ export default function HighlightedText({
             {hovered.entity.type}
           </div>
           {hovered.entity.description && (
-            <div className="text-srag-muted leading-relaxed">{hovered.entity.description}</div>
+            <div className="text-srag-muted leading-relaxed">{hovered.entity.description.split('<SEP>')[0]}</div>
           )}
           <div className="text-srag-muted mt-2">Cliquer pour ouvrir la fiche</div>
         </div>

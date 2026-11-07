@@ -112,9 +112,13 @@ export default function SchemaView({
       .on('click', (_e, l) => { if (l.triple) cbRef.current.onArcClick?.(isActive(l) ? null : l.triple) })
     link.append('title').text((l) => (l.n ? `${predicateLabel(l.p)} · ${l.n} relation${l.n > 1 ? 's' : ''}` : `${predicateLabel(l.p)} : prévu par l'ontologie, jamais instancié ici`))
 
+    const hit = g.append('g').selectAll('path').data(links.filter((l) => !!l.triple)).join('path')
+      .attr('fill', 'none').attr('stroke', 'transparent').attr('stroke-width', 14).style('cursor', 'pointer')
+      .on('click', (_e, l) => cbRef.current.onArcClick?.(isActive(l) ? null : l.triple!))
     const labelled = new Set(links.filter((l) => l.n > 0).sort((a, b) => b.n - a.n).slice(0, 14))
     const labelG = g.append('g').selectAll('g').data(links.filter((l) => labelled.has(l))).join('g')
-      .style('pointer-events', 'none').attr('opacity', dim)
+      .style('cursor', 'pointer').attr('opacity', dim)
+      .on('click', (_e, l) => { if (l.triple) cbRef.current.onArcClick?.(isActive(l) ? null : l.triple) })
     labelG.append('rect').attr('fill', '#0b0b0c').attr('fill-opacity', 0.85).attr('rx', 3)
     labelG.append('text')
       .text((l) => `${predicateLabel(l.p)} · ${l.n}`)
@@ -162,6 +166,8 @@ export default function SchemaView({
           const dr = dist * (1.2 + l.rank * 0.9)
           return `M${sx},${sy}A${dr},${dr} 0 0,1 ${tx},${ty}`
         })
+        // zone de clic large et invisible, calquée sur chaque arc instancié
+        hit.attr('d', (l) => (link.nodes()[links.indexOf(l)] as SVGPathElement).getAttribute('d') ?? '')
         labelG.attr('transform', (l) => {
           const s = l.source as N, t = l.target as N
           if (s === t) return `translate(${s.x},${s.y! - radius(s) * 1.9})`

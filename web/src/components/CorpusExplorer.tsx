@@ -272,9 +272,10 @@ function CorpusExplorer() {
     [activeTriple, hoveredClass])
   useEffect(() => { setActiveTriple(null) }, [reconciliationData])
   const openTripleChunks = async (t: Triple) => {
-    const texts = await Promise.all(t.chunks.slice(0, 12).map(async (id) => {
+    // Chaque extrait est lu dans son propre document (sous-corpus : plusieurs documents)
+    const texts = await Promise.all(t.chunks.slice(0, 12).map(async ({ id, book }) => {
       try {
-        const r = await fetch(`/api/reconciliation/chunks/${selectedBook}/${id}`)
+        const r = await fetch(`/api/reconciliation/chunks/${book || selectedBook}/${id}`)
         return r.ok ? ((await r.json()).content as string) : ''
       } catch { return '' }
     }))
@@ -668,7 +669,7 @@ function CorpusExplorer() {
   const handleProcessingStart = () => {
     setIsProcessing(true)
     setProcessingStartTime(Date.now())
-    setCurrentProcessingPhase('🔍 Analyse de la requête')
+    setCurrentProcessingPhase('Analyse de la question…')
   }
 
   const handleProcessingPhaseChange = (phase: string) => {
@@ -698,7 +699,7 @@ function CorpusExplorer() {
 
     setIsProcessing(true)
     setProcessingStartTime(Date.now())
-    setCurrentProcessingPhase('🔍 Running GraphRAG...')
+    setCurrentProcessingPhase('Recherche des entités et des relations…')
     setCurrentQuery(query)
     setProcessingStats({ nodes: 0, communities: 0 })
 
