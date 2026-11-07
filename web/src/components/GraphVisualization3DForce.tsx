@@ -5,10 +5,18 @@ import { fold } from '@/lib/utils/entityMatch'
 import { downloadBlob, stamp } from '@/lib/utils/download'
 
 /** Même entité : noms égaux à la casse, aux accents et aux guillemets près (jamais par sous-chaîne). */
-const sameName = (a: unknown, b: unknown) => {
-  const k = (v: unknown) => fold(String(v ?? '')).replace(/["']/g, '').replace(/[_\s]+/g, ' ').trim()
-  return k(a) !== '' && k(a) === k(b)
+// Clé de nom mise en cache : les accesseurs de couleur l'appellent pour chaque nœud × entité.
+const keyCache = new Map<string, string>()
+const nameKey = (v: unknown) => {
+  const raw = String(v ?? '')
+  let k = keyCache.get(raw)
+  if (k === undefined) {
+    k = fold(raw).replace(/["']/g, '').replace(/[_\s]+/g, ' ').trim()
+    keyCache.set(raw, k)
+  }
+  return k
 }
+const sameName = (a: unknown, b: unknown) => nameKey(a) !== '' && nameKey(a) === nameKey(b)
 
 import { useEffect, useRef, useState } from 'react'
 import TextChunkModal from './TextChunkModal'
@@ -758,16 +766,13 @@ export default function GraphVisualization3DForce({
           const currentData = graphRef.current.graphData()
           const graphNodes = currentData.nodes || []
 
+          // Paires de noms des relations parcourues, calculées une fois (et non par lien × relation × nœud)
+          const pairs = new Set(relationships.map(rel => `${nameKey(rel.source)}→${nameKey(rel.target)}`))
+          const nameOf = new Map(graphNodes.map((n: any) => [n.id, n.name]))
           graphRef.current.linkColor((link: any) => {
-            // Try to match relationships by entity names
-            const isHighlighted = relationships.some(rel => {
-              const sourceMatches = graphNodes.filter((node: any) => sameName(node.name, rel.source))
-              const targetMatches = graphNodes.filter((node: any) => sameName(node.name, rel.target))
-
-              return sourceMatches.some((s: any) => s.id === (link.source.id || link.source)) &&
-                     targetMatches.some((t: any) => t.id === (link.target.id || link.target))
-            })
-            return isHighlighted ? '#ff4757' : '#ffffff'
+            const s = nameKey(link.source?.name ?? nameOf.get(link.source))
+            const t = nameKey(link.target?.name ?? nameOf.get(link.target))
+            return pairs.has(`${s}→${t}`) ? '#ff4757' : '#ffffff'
           })
         }
 
