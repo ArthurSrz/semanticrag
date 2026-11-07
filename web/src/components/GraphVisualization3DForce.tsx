@@ -740,7 +740,9 @@ export default function GraphVisualization3DForce({
       const adj = new Map<string, string[]>()
       allValidLinks.forEach(l => { const a = String(l.source), b = String(l.target); adj.set(a, [...(adj.get(a) ?? []), b]); adj.set(b, [...(adj.get(b) ?? []), a]) })
       const byId = new Map(nodes.map(n => [n.id, n]))
-      const queue = nodes.filter(n => n.isDoc).map(n => { n.depth = 0; return n.id })
+      const roots = nodes.some(n => n.isDoc) ? nodes.filter(n => n.isDoc)
+        : [...nodes].sort((a: any, b: any) => (b.val || 0) - (a.val || 0)).slice(0, 3)
+      const queue = roots.map(n => { n.depth = 0; return n.id })
       while (queue.length) {
         const id = queue.shift()!
         const d = byId.get(id)!.depth!
@@ -941,6 +943,11 @@ export default function GraphVisualization3DForce({
     layoutRef.current = layout
     const graph = graphRef.current
     if (!graph) return
+    // d3 met en cache l'intensité des forces par nœud : on la recalcule pour la nouvelle disposition
+    const sector = () => (layout === 'classe' ? 0.12 : 0)
+    graph.d3Force('sectorX')?.strength(sector)
+    graph.d3Force('sectorY')?.strength(sector)
+    graph.d3Force('radial')?.strength(() => (layout === 'radial' ? 0.3 : 0))
     graph.d3ReheatSimulation()
     fitPendingRef.current = true
   }, [layout])

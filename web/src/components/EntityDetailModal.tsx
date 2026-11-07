@@ -170,10 +170,13 @@ const PRIORITY_PROPERTIES = ['name', 'entity_type', 'description'];
 // - entity_type: shown in header badge
 // - name, id: shown in modal title, redundant in properties list
 // - source_chunks: internal data, not user-facing
-const HIDDEN_PROPERTIES = ['clusters', 'observations', 'source_id', 'book_dir', 'entity_type', 'name', 'id', 'source_chunks'];
+// Champs techniques du pipeline : jamais montrés à la lecture
+const HIDDEN_PROPERTIES = ['clusters', 'observations', 'source_id', 'book_dir', 'entity_type', 'name', 'id', 'source_chunks',
+  'book_id', 'books', 'graphrag_node', 'original_neo4j_id', 'synthetic', 'has_graphml_metadata', 'filtered_for_book', 'corpus', 'created_at'];
 
 // Internal relationship properties to hide
-const HIDDEN_REL_PROPERTIES = ['order', 'has_graphml_metadata', 'graphml_source_chunks', 'source_chunk', 'chunks', 'source_id'];
+const HIDDEN_REL_PROPERTIES = ['order', 'has_graphml_metadata', 'graphml_source_chunks', 'source_chunk', 'chunks', 'source_id',
+  'book_id', 'book_dir', 'graphrag_path', 'traversal_order', 'filtered_for_book', 'graphml_order', 'is_community_link', 'graphml_type'];
 
 // Helper to sort properties with priority first, then alphabetically
 function sortProperties(properties: Record<string, any>): [string, any][] {

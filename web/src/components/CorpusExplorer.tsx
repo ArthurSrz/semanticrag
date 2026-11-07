@@ -1319,7 +1319,7 @@ function CorpusExplorer() {
                     <select className="srag-input py-0.5 text-xs" value={layout} onChange={e => setLayout(e.target.value as typeof layout)}>
                       <option value="classe">par classe</option>
                       <option value="libre">libre</option>
-                      <option value="radial">radiale depuis les documents</option>
+                      <option value="radial">radiale depuis les entités centrales</option>
                     </select>
                   </label>
                   <label className="flex items-center gap-1">Taille
