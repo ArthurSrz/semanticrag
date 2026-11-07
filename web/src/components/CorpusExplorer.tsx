@@ -97,6 +97,7 @@ import HighlightedText from './HighlightedText'
 import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
 import StructurePanel from './StructurePanel'
+import SchemaView from './SchemaView'
 import { classCounts, computeTriples, predicateLabel, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
@@ -243,6 +244,10 @@ function CorpusExplorer() {
   const triples = useMemo(() => reconciliationData ? computeTriples(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
   const classesShown = useMemo(() => reconciliationData ? classCounts(reconciliationData, displayRegistry) : [], [reconciliationData, displayRegistry])
   const [activeTriple, setActiveTriple] = useState<Triple | null>(null)
+  // Vue principale d'un résultat : le schéma instancié ; le graphe d'entités reste la vue de détail
+  const [view, setView] = useState<'schema' | 'entites'>('entites')
+  useEffect(() => { if (showAnswer) setView('schema') }, [showAnswer])
+  const [hoveredClassFromSchema, setHoveredClassFromSchema] = useState<string | null>(null)
   const [hoveredClass, setHoveredClass] = useState<string | null>(null)
   const graphFilter = useMemo(
     () => activeTriple ? { relIds: new Set(activeTriple.relIds) } : hoveredClass ? { classes: new Set([hoveredClass]) } : null,
@@ -1285,6 +1290,27 @@ function CorpusExplorer() {
                   <div className="text-center mt-2 text-blue-400 text-sm font-medium animate-pulse">
                     Exploration en cours...
                   </div>
+                </div>
+              )}
+              {showAnswer && triples.length > 0 && (
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex rounded-srag-sm border border-srag-border bg-srag-secondary text-xs" data-tour="vues">
+                  {(['schema', 'entites'] as const).map(v => (
+                    <button key={v} onClick={() => setView(v)}
+                      className={`px-3 py-1 ${view === v ? 'bg-srag-light text-srag-dark' : 'text-srag-light-muted hover:text-srag-light'}`}
+                      title={v === 'schema' ? 'L\'ontologie telle que ce résultat l\'instancie' : 'Les entités et leurs relations'}>
+                      {v === 'schema' ? 'Schéma instancié' : 'Entités'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {showAnswer && view === 'schema' && triples.length > 0 && (
+                <div className="absolute inset-0 z-10 bg-black" data-tour="schema-instancie">
+                  <SchemaView registry={displayRegistry} classes={classesShown} triples={triples} active={activeTriple}
+                    onArcClick={(t) => { setActiveTriple(t); if (t) setView('entites') }}
+                    onClassClick={(c) => { setHoveredClass(c); setView('entites') }} />
+                  <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[11px] text-srag-muted">
+                    Taille d&apos;une classe : entités mobilisées · épaisseur d&apos;un arc : relations · pointillé : prévu par l&apos;ontologie, jamais instancié · orange : hors ontologie · clic : détail dans les entités
+                  </p>
                 </div>
               )}
               <GraphErrorBoundary>

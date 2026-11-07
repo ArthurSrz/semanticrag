@@ -315,11 +315,29 @@ export default function GraphVisualization3DForce({
 
         // Configure node appearance
         graph.nodeAutoColorBy('group')
-        graph.nodeRelSize(6)
+        graph.nodeRelSize(11)
         graph.nodeResolution(8)
         graph.nodeVal((node: any) => node.val || 1)
         graph.nodeColor((node: any) => node.color || '#dfe4ea')
-        graph.nodeLabel((node: any) => node.name || node.id)
+        graph.nodeLabel((node: any) => `${node.name || node.id}${node.group ? ` (${node.group})` : ''}`)
+        // Les entités centrales de chaque classe sont nommées en permanence ; les autres au survol.
+        const THREE = await import('three')
+        graph.nodeThreeObjectExtend(true)
+        graph.nodeThreeObject(((node: any) => {
+          if (!node.hub) return false
+          const canvas = document.createElement('canvas')
+          canvas.width = 512; canvas.height = 64
+          const ctx = canvas.getContext('2d')!
+          ctx.font = '600 30px system-ui, sans-serif'
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+          ctx.fillStyle = '#ffffff'
+          const text = String(node.name || node.id)
+          ctx.fillText(text.length > 26 ? text.slice(0, 25) + '…' : text, 256, 32)
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }))
+          sprite.scale.set(170, 21, 1)
+          sprite.position.set(0, -(16 + 11 * Math.cbrt(node.val || 1)), 0)
+          return sprite
+        }) as any)
 
         // Configure link appearance
         // Un prédicat = une couleur ; la flèche donne le sens (domaine → codomaine).
@@ -657,7 +675,7 @@ export default function GraphVisualization3DForce({
                           (node.labels && node.labels.includes('BOOK')) ||
                           String(nodeId).startsWith('LIVRE_')
 
-        const baseSize = Math.max(1, (node.degree || 0) / 5)
+        const baseSize = Math.max(1.5, Math.sqrt(node.degree || 1))
         const bookMultiplier = isBookNode ? 3 : 1  // Books are 3x larger
 
         // Get entity type for proper color matching with legend
@@ -685,6 +703,11 @@ export default function GraphVisualization3DForce({
           val: baseSize * bookMultiplier // Books are significantly larger
         }
       })
+
+    // Trois entités de plus fort degré par classe : étiquetées en permanence
+    const byGroup = new Map<string, Node[]>()
+    nodes.forEach(n => { const key = (n as any).group as string; const g = byGroup.get(key) ?? []; g.push(n); byGroup.set(key, g) })
+    byGroup.forEach(list => list.sort((a: any, b: any) => (b.val || 0) - (a.val || 0)).slice(0, 3).forEach(n => { (n as any).hub = true }))
 
     // Create a Set of final valid node IDs for link filtering
     const finalValidNodeIds = new Set(nodes.map(n => n.id))
@@ -859,9 +882,14 @@ export default function GraphVisualization3DForce({
     }
     const fe = focusRef.current
     const focused = fe ? nodes.find((n: any) => sameName(n.name, fe.name) || sameName(n.id, fe.name)) : null
+    const untyped = (l: any) => predicateOf(l.type) === 'RELATED_TO'
     graph.nodeColor((n: any) => n === focused ? '#ffffff' : (!f || kept.has(n.id)) ? n.color : 'rgba(120,120,120,0.15)')
-    graph.linkColor((l: any) => keepLink(l) ? predicateColor(l.type) : 'rgba(80,80,80,0.08)')
-    graph.linkDirectionalArrowColor((l: any) => keepLink(l) ? predicateColor(l.type) : 'rgba(0,0,0,0)')
+    graph.nodeVal((n: any) => (n.val || 1) * (n === focused ? 4 : 1))
+    // Les relations non typées (deux tiers d'un résultat) restent présentes mais en retrait.
+    graph.linkColor((l: any) => !keepLink(l) ? 'rgba(80,80,80,0.08)' : untyped(l) ? 'rgba(140,140,140,0.18)' : predicateColor(l.type))
+    graph.linkWidth((l: any) => (keepLink(l) && !untyped(l) ? (f?.relIds ? 2.5 : 1.4) : 0.6))
+    graph.linkDirectionalArrowColor((l: any) => keepLink(l) && !untyped(l) ? predicateColor(l.type) : 'rgba(0,0,0,0)')
+    if (f?.relIds && kept.size) graph.zoomToFit(600, 80, (n: any) => kept.has(n.id))
     return focused
   }
   useEffect(() => { filterRef.current = filter; applyStyles() }, [filter])

@@ -20,6 +20,8 @@ export interface DisplayRegistry {
   legend: Array<{ label: string; color: string }>
   source: 'srag' | 'ontologie'
   version?: string
+  /** l'ontologie active elle-même (classes, relations) quand le registre en est dérivé */
+  ontology?: Ontology
 }
 
 const BOOK_COLOR = '#ffd700'
@@ -67,7 +69,7 @@ export function registryFromOntology(onto: Ontology): DisplayRegistry {
   }
   legend.push({ label: 'Documents', color: BOOK_COLOR })
   legend.push({ label: 'Extraits', color: '#9aa0a6' })
-  return { labels, colors, legend, source: 'ontologie', version: onto.version }
+  return { labels, colors, legend, source: 'ontologie', version: onto.version, ontology: onto }
 }
 
 /**

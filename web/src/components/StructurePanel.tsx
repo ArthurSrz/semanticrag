@@ -27,7 +27,7 @@ export default function StructurePanel({
   const total = triples.reduce((a, t) => a + t.n, 0)
   const untypedN = untyped.reduce((a, t) => a + t.n, 0)
   const max = Math.max(1, ...typed.map(t => t.n))
-  const shown = showUntyped ? triples : typed
+  const shown = showUntyped ? [...typed, ...untyped] : typed
   const key = (t: Triple) => `${t.s}|${t.p}|${t.t}`
 
   return (

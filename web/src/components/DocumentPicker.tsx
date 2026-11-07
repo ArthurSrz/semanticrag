@@ -32,7 +32,8 @@ export default function DocumentPicker({
   }
 
   return (
-    <details className={`relative ${disabled ? 'pointer-events-none opacity-50' : ''} ${className}`} data-tour="documents">
+    <details className={`relative ${disabled ? 'pointer-events-none opacity-50' : ''} ${className}`} data-tour="documents"
+      ref={el => { if (el && disabled) el.open = false }}>{/* se referme pendant une requête */}
       <summary className="srag-input cursor-pointer list-none truncate pr-6" title="Choisir les documents interrogés">
         {label}
         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-srag-muted">▾</span>
