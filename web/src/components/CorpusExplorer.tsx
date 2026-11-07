@@ -976,7 +976,7 @@ function CorpusExplorer() {
       setProcessingStartTime(null)
       setCurrentProcessingPhase(null)
     }
-  }, [selectedBook, mode, multiBook, checkedBooks])
+  }, [selectedBook, mode, multiBook, checkedBooks, displayRegistry])
 
   return (
     <div className="min-h-screen bg-srag-dark text-srag-light">
