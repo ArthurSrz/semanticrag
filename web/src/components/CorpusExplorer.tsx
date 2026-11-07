@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 
 const GraphVisualization3DForce = dynamic(() => import('./GraphVisualization3DForce'), {
@@ -220,6 +220,12 @@ function CorpusExplorer() {
   const [showProvenancePanel, setShowProvenancePanel] = useState(false)
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null)
   const [selectedEntityName, setSelectedEntityName] = useState<string | null>(null)
+  // Entité survolée dans la réponse : allumée dans le graphe ; à défaut, l'entité ouverte (caméra dessus)
+  const [hoveredEntityName, setHoveredEntityName] = useState<string | null>(null)
+  const focusEntity = useMemo(
+    () => hoveredEntityName ? { name: hoveredEntityName }
+      : selectedEntityName ? { name: selectedEntityName, fly: true } : null,
+    [hoveredEntityName, selectedEntityName])
 
   // Store query result nodes for entity lookup
   const [queryResultNodes, setQueryResultNodes] = useState<any[]>([])
@@ -1261,6 +1267,7 @@ function CorpusExplorer() {
                   currentProcessingPhase={currentProcessingPhase}
                   sidePanelOpen={!!selectedEntityId}
                   registry={displayRegistry}
+                  focusEntity={focusEntity}
               />
 
             {showLoadingOverlay && (
@@ -1481,6 +1488,7 @@ function CorpusExplorer() {
                 entities={coloredEntities}
                 className="text-sm text-srag-light leading-relaxed break-words whitespace-pre-wrap"
                 onEntityClick={handleEntityClick}
+                onEntityHover={e => setHoveredEntityName(e?.id ?? null)}
                 showTooltip={true}
               />
             </div>

@@ -3,7 +3,7 @@ Lancer : python api/test_matching.py
 """
 import networkx as nx
 
-from reconciliation_api import enrich_nodes_with_graphml, enrich_relationships_with_graphml, name_key
+from reconciliation_api import attach_isolated_to_document, enrich_nodes_with_graphml, enrich_relationships_with_graphml, name_key
 
 
 def graph():
@@ -29,6 +29,13 @@ def test():
     ], book_id='e2')
     assert [(r['source'], r['target']) for r in rels] == [('PERSONNE D', 'INSERM'), ('PERSONNE D', 'COMMUNAUTE 3')]
     assert rels[0]['graphml_source_chunks'] == 'chunk-2'
+
+    # une entité citée sans relation est rattachée à son document, pas affichée orpheline ni masquée
+    nodes = [{'id': 'PERSONNE D'}, {'id': 'INSERM'}, {'id': 'PERSONNE 1'}]
+    rels = [{'source': 'PERSONNE D', 'target': 'INSERM'}]
+    attach_isolated_to_document(nodes, rels, 'e2')
+    assert nodes[-1]['id'] == 'DOC::e2' and rels[-1] == {**rels[-1], 'source': 'PERSONNE 1', 'target': 'DOC::e2'}
+    assert len(rels) == 2
 
 
 if __name__ == '__main__':

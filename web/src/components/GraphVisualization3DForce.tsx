@@ -1,6 +1,13 @@
 'use client'
 
 import { DisplayRegistry, normalizeType } from '@/lib/ontology/registry'
+import { fold } from '@/lib/utils/entityMatch'
+
+/** Même entité : noms égaux à la casse, aux accents et aux guillemets près (jamais par sous-chaîne). */
+const sameName = (a: unknown, b: unknown) => {
+  const k = (v: unknown) => fold(String(v ?? '')).replace(/["']/g, '').replace(/[_\s]+/g, ' ').trim()
+  return k(a) !== '' && k(a) === k(b)
+}
 
 import { useEffect, useRef, useState } from 'react'
 import TextChunkModal from './TextChunkModal'
@@ -105,6 +112,8 @@ interface GraphVisualization3DForceProps {
   isProcessing?: boolean
   currentProcessingPhase?: string | null
   sidePanelOpen?: boolean
+  /** Entité à allumer dans le graphe (survol d'une mention dans la réponse) ; `fly` y amène la caméra. */
+  focusEntity?: { name: string; fly?: boolean } | null
 }
 
 export default function GraphVisualization3DForce({
@@ -116,10 +125,13 @@ export default function GraphVisualization3DForce({
   isProcessing,
   currentProcessingPhase,
   sidePanelOpen = false,
-  registry
+  registry,
+  focusEntity = null,
 }: GraphVisualization3DForceProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const graphRef = useRef<any>(null)
+  const fitPendingRef = useRef(false) // recadrer quand la simulation se pose après un chargement
+  const baseNodeColorRef = useRef<any>(null) // accesseur de couleur avant la mise en avant d'un nœud
   const mousePosRef = useRef({ x: 0, y: 0 })  // Ref to avoid stale closure in click handler
   const [isLoading, setIsLoading] = useState(true)
   const [isGraphReady, setIsGraphReady] = useState(false)
@@ -275,6 +287,11 @@ export default function GraphVisualization3DForce({
         graph.graphData({ nodes: [], links: [] })
         graph.backgroundColor('#000000')
         graph.showNavInfo(true)
+        graph.onEngineStop(() => {
+          if (!fitPendingRef.current) return
+          fitPendingRef.current = false
+          graph.zoomToFit(600, 60)
+        })
 
         // Configure node appearance
         graph.nodeAutoColorBy('group')
@@ -653,6 +670,7 @@ export default function GraphVisualization3DForce({
         console.log('📈 Starting progressive node/link addition...')
         addNodesProgressively(nodes, links, () => {
           console.log('✅ Progressive loading completed')
+          fitPendingRef.current = true
           if (onNodeVisibilityChange) {
             onNodeVisibilityChange(nodes.map(n => n.id))
           }
@@ -665,6 +683,7 @@ export default function GraphVisualization3DForce({
       try {
         console.log('🎯 Setting graph data immediately...')
         graphRef.current.graphData({ nodes, links })
+        fitPendingRef.current = true
         console.log('✅ Graph data set successfully!')
       } catch (error) {
         console.error('❌ Error loading complete graph:', error)
@@ -703,15 +722,8 @@ export default function GraphVisualization3DForce({
             const entity = entities[j]
 
             // Find matching nodes by searching for name patterns
-            const matchingNodes = graphNodes.filter((node: any) => {
-              const nodeName = (node.name || '').toLowerCase()
-              const entityName = entity.name.toLowerCase()
-
-              // Check for exact match or partial match
-              return nodeName.includes(entityName) ||
-                     entityName.includes(nodeName) ||
-                     node.id.toString().toLowerCase().includes(entityName)
-            })
+            const matchingNodes = graphNodes.filter((node: any) =>
+              sameName(node.name, entity.name) || sameName(node.id, entity.name))
 
             if (matchingNodes.length > 0) {
               console.log(`🎯 Found ${matchingNodes.length} nodes matching entity "${entity.name}"`)
@@ -723,14 +735,8 @@ export default function GraphVisualization3DForce({
                 }
                 // Keep previously highlighted nodes orange
                 const previousEntities = entities.slice(0, j)
-                const wasPreviouslyHighlighted = previousEntities.some(prevEntity => {
-                  const prevMatches = graphNodes.filter((n: any) => {
-                    const nName = (n.name || '').toLowerCase()
-                    const prevName = prevEntity.name.toLowerCase()
-                    return nName.includes(prevName) || prevName.includes(nName) || n.id.toString().toLowerCase().includes(prevName)
-                  })
-                  return prevMatches.some((m: any) => m.id === node.id)
-                })
+                const wasPreviouslyHighlighted = previousEntities.some(prevEntity =>
+                  sameName(node.name, prevEntity.name) || sameName(node.id, prevEntity.name))
 
                 if (wasPreviouslyHighlighted) {
                   return '#ff9800' // Orange for processed entities
@@ -754,17 +760,8 @@ export default function GraphVisualization3DForce({
           graphRef.current.linkColor((link: any) => {
             // Try to match relationships by entity names
             const isHighlighted = relationships.some(rel => {
-              const sourceMatches = graphNodes.filter((node: any) => {
-                const nodeName = (node.name || '').toLowerCase()
-                const sourceName = rel.source.toLowerCase()
-                return nodeName.includes(sourceName) || sourceName.includes(nodeName)
-              })
-
-              const targetMatches = graphNodes.filter((node: any) => {
-                const nodeName = (node.name || '').toLowerCase()
-                const targetName = rel.target.toLowerCase()
-                return nodeName.includes(targetName) || targetName.includes(nodeName)
-              })
+              const sourceMatches = graphNodes.filter((node: any) => sameName(node.name, rel.source))
+              const targetMatches = graphNodes.filter((node: any) => sameName(node.name, rel.target))
 
               return sourceMatches.some((s: any) => s.id === (link.source.id || link.source)) &&
                      targetMatches.some((t: any) => t.id === (link.target.id || link.target))
@@ -782,6 +779,27 @@ export default function GraphVisualization3DForce({
 
     animatePhases()
   }, [debugInfo])
+
+  // Mise en avant d'une entité citée dans la réponse : le nœud s'allume, la caméra y va sur demande
+  useEffect(() => {
+    const graph = graphRef.current
+    if (!graph) return
+    if (!focusEntity) {
+      if (baseNodeColorRef.current) graph.nodeColor(baseNodeColorRef.current)
+      baseNodeColorRef.current = null
+      return
+    }
+    const node = (graph.graphData().nodes || []).find(
+      (n: any) => sameName(n.name, focusEntity.name) || sameName(n.id, focusEntity.name))
+    if (!node) return
+    if (!baseNodeColorRef.current) baseNodeColorRef.current = graph.nodeColor()
+    const base = baseNodeColorRef.current
+    graph.nodeColor((n: any) => n === node ? '#ffffff' : (typeof base === 'function' ? base(n) : n.color))
+    if (focusEntity.fly && node.x !== undefined) {
+      const ratio = 1 + 250 / (Math.hypot(node.x, node.y, node.z) || 1)
+      graph.cameraPosition({ x: node.x * ratio, y: node.y * ratio, z: node.z * ratio }, node, 1000)
+    }
+  }, [focusEntity])
 
   // Handle search path highlighting (fallback for non-GraphRAG searches)
   useEffect(() => {
@@ -833,6 +851,13 @@ export default function GraphVisualization3DForce({
           <div className="text-srag-light font-medium">Dimensions</div>
           <div className="text-srag-light-muted">{reconciliationData.nodes.length} noeuds</div>
           <div className="text-srag-light-muted">{reconciliationData.relationships.length} relations</div>
+          <button
+            className="mt-2 srag-btn-secondary text-xs px-2 py-1"
+            onClick={() => graphRef.current?.zoomToFit(600, 60)}
+            title="Cadrer tout le graphe dans la vue"
+          >
+            Recentrer
+          </button>
         </div>
       )}
 

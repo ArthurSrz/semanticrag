@@ -608,6 +608,28 @@ def enrich_nodes_with_graphml(G, entity_names, book_id=None):
 
     return enriched_nodes
 
+def attach_isolated_to_document(nodes: list, relationships: list, book_id: str) -> None:
+    """Une entité mobilisée sans relation retournée serait un nœud orphelin, donc masquée par la vue
+    alors que la réponse la cite : on la rattache au nœud de son document (principes 1 et 2)."""
+    linked = {r['source'] for r in relationships} | {r['target'] for r in relationships}
+    isolated = [n for n in nodes if n['id'] not in linked]
+    if not isolated:
+        return
+    doc_id = f"DOC::{book_id}"
+    nodes.append({
+        'id': doc_id, 'label': book_id, 'type': 'BOOK', 'labels': ['BOOK'],
+        'properties': {'name': book_id.replace('_', ' '), 'entity_type': 'BOOK',
+                       'book_id': book_id, 'book_dir': book_id},
+        'degree': len(isolated), 'centrality_score': len(isolated),
+    })
+    for n in isolated:
+        relationships.append({
+            'id': f"{n['id']}_{doc_id}", 'type': 'EXTRAIT_DE', 'source': n['id'], 'target': doc_id,
+            'properties': {'description': f"{n['id']} est extrait de {book_id}", 'weight': 1.0,
+                           'book_id': book_id, 'book_dir': book_id, 'document_link': True},
+        })
+
+
 def extract_selected_nodes_from_graphrag(book_id: str, debug_info: Dict[str, Any]) -> Dict[str, Any]:
     """
     Extraire les nœuds et relations réellement utilisés par GraphRAG depuis le graphe principal
@@ -838,6 +860,7 @@ def extract_selected_nodes_from_graphrag(book_id: str, debug_info: Dict[str, Any
                     }
                     selected_relationships.append(rel_obj)
 
+        attach_isolated_to_document(selected_nodes, selected_relationships, book_id)
         logger.info(f"✅ Extracted {len(selected_nodes)} nodes and {len(selected_relationships)} relationships for GraphRAG")
 
         return {
