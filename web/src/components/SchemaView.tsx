@@ -8,8 +8,8 @@
  */
 import { useEffect, useRef } from 'react'
 import * as d3 from 'd3'
-import type { DisplayRegistry } from '@/lib/ontology/registry'
-import { predicateColor, predicateLabel, UNTYPED, type Triple } from '@/lib/ontology/triples'
+import { normalizeType, type DisplayRegistry } from '@/lib/ontology/registry'
+import { allowedTriples, isConform, NONCONFORM_COLOR, predicateColor, predicateLabel, UNTYPED, type Triple } from '@/lib/ontology/triples'
 
 const W = 640
 const H = 600
@@ -71,20 +71,19 @@ export default function SchemaView({
       pairRank.set(pk, rank + 1)
       links.push({ source: s, target: t, p, n, status, triple, rank })
     }
-    const allowed = new Set<string>()
-    for (const r of onto?.relations ?? []) for (const s of r.domain ?? []) for (const t of r.range ?? []) allowed.add(`${s}|${r.name.toUpperCase()}|${t}`)
+    const allowed = allowedTriples(onto)
     for (const tr of triples) {
       if (tr.p === UNTYPED || AUX.has(tr.s) || AUX.has(tr.t)) continue
-      const ok = allowed.size === 0 || allowed.has(`${tr.s}|${tr.p}|${tr.t}`)
+      const ok = isConform(tr, allowed)
       push(tr.s, tr.p, tr.t, tr.n, ok ? 'ok' : 'hors', tr)
     }
-    for (const r of onto?.relations ?? []) for (const s of r.domain ?? []) for (const t of r.range ?? []) push(s, r.name.toUpperCase(), t, 0, 'vide')
+    for (const r of onto?.relations ?? []) for (const s of r.domain ?? []) for (const t of r.range ?? []) push(s, normalizeType(r.name), t, 0, 'vide')
 
     const maxN = Math.max(1, ...links.map((l) => l.n))
     const maxC = Math.max(1, ...nodes.map((d) => d.n))
     const radius = (d: N) => Math.max(28 + 32 * Math.sqrt(d.n / maxC), 4.2 * d.id.length + 8)
     const width = (l: L) => (l.n ? 1.5 + 9 * (l.n / maxN) : 1)
-    const stroke = (l: L) => (l.status === 'vide' ? '#4b5563' : l.status === 'hors' ? '#f59e0b' : predicateColor(l.p))
+    const stroke = (l: L) => (l.status === 'vide' ? '#4b5563' : l.status === 'hors' ? NONCONFORM_COLOR : predicateColor(l.p))
     const isActive = (l: L) => { const a = activeRef.current; return !!a && !!l.triple && l.triple.s === a.s && l.triple.p === a.p && l.triple.t === a.t }
     const dim = (l: L) => (activeRef.current && !isActive(l) ? 0.2 : 1)
 

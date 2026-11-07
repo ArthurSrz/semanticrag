@@ -22,7 +22,9 @@ export function predicateOf(type: unknown): string {
 
 export const predicateLabel = (p: string) => p.toLowerCase().replace(/_/g, ' ')
 
-const PALETTE = ['#f28e2b', '#4e79a7', '#59a14f', '#e15759', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#bab0ac']
+// Ni rouge ni orange : le rouge est réservé aux relations qui contredisent l'ontologie
+const PALETTE = ['#4e79a7', '#59a14f', '#b07aa1', '#edc948', '#76b7b2', '#ff9da7', '#9c755f', '#a0cbe8', '#8cd17d', '#bab0ac']
+export const NONCONFORM_COLOR = '#ef4444'
 const colors = new Map<string, string>()
 /** Couleurs fixées par le rang des prédicats dans l'ontologie : un prédicat garde sa couleur d'une requête à l'autre. */
 export function primePredicateColors(onto?: { relations: Array<{ name: string }> }) {
@@ -124,3 +126,14 @@ export function fromSchemaRows(
 /** Relations extraites sans prédicat de l'ontologie : un chiffre de qualité d'extraction, pas des relations à montrer. */
 export const countUntyped = (data: { relationships: Array<{ type?: string }> }) =>
   data.relationships.filter(r => !isStructural(r.type) && predicateOf(r.type) === UNTYPED).length
+
+/** Triples permis par l'ontologie (classe source, prédicat, classe cible). Vide si l'ontologie est inconnue. */
+export function allowedTriples(onto?: { relations: Array<{ name: string; domain?: string[]; range?: string[] }> }): Set<string> {
+  const out = new Set<string>()
+  for (const r of onto?.relations ?? [])
+    for (const d of r.domain ?? []) for (const c of r.range ?? []) out.add(`${d}|${normalizeType(r.name)}|${c}`)
+  return out
+}
+/** Un triple est conforme s'il respecte le domaine et le co-domaine déclarés du prédicat. */
+export const isConform = (t: { s: string; p: string; t: string }, allowed: Set<string>) =>
+  allowed.size === 0 || allowed.has(`${t.s}|${t.p}|${t.t}`)

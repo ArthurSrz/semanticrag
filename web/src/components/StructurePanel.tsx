@@ -1,7 +1,7 @@
 'use client'
 
 import type { DisplayRegistry } from '@/lib/ontology/registry'
-import { predicateColor, predicateLabel, type Triple } from '@/lib/ontology/triples'
+import { allowedTriples, isConform, NONCONFORM_COLOR, predicateColor, predicateLabel, type Triple } from '@/lib/ontology/triples'
 
 /**
  * « Structure révélée » : les classes instanciées et les triples (classe, prédicat, classe)
@@ -20,7 +20,9 @@ export default function StructurePanel({
   onOpenChunks?: (t: Triple) => void
   className?: string
 }) {
+  const allowed = allowedTriples(registry.ontology)
   const total = triples.reduce((a, t) => a + t.n, 0)
+  const nonConform = triples.filter(t => !isConform(t, allowed)).reduce((a, t) => a + t.n, 0)
   const max = Math.max(1, ...triples.map(t => t.n))
   const shown = triples
   const key = (t: Triple) => `${t.s}|${t.p}|${t.t}`
@@ -28,8 +30,10 @@ export default function StructurePanel({
   return (
     <div className={`srag-panel text-xs text-srag-light ${className}`} data-tour="structure">
       <div className="flex items-center justify-between px-3 pt-2">
-        <span className="text-sm font-medium">Structure révélée</span>
-        <span className="text-srag-muted">{total} relations</span>
+        <span className="text-srag-muted">
+          Conformité à l&apos;ontologie : <span className="text-srag-light">{total ? Math.round((100 * (total - nonConform)) / total) : 100} %</span>
+          {nonConform > 0 && <span style={{ color: NONCONFORM_COLOR }}> · {nonConform} relation{nonConform > 1 ? 's' : ''} hors domaine ou co-domaine</span>}
+        </span>
       </div>
 
       <div className="max-h-56 overflow-y-auto px-1 pb-1">
@@ -41,9 +45,10 @@ export default function StructurePanel({
               className={`group grid grid-cols-[1fr_auto] items-center gap-2 rounded px-2 py-1 cursor-pointer hover:bg-srag-dark-hover ${isActive ? 'bg-srag-dark-hover ring-1 ring-srag-border' : ''}`}
               onClick={() => onSelect(isActive ? null : t)}
               title="Mettre en avant ces relations dans le graphe">
-              <div className="truncate">
+              <div className="truncate" title={isConform(t, allowed) ? undefined : `« ${predicateLabel(t.p)} » n'est pas déclaré de ${t.s} vers ${t.t} dans l'ontologie`}>
+                {!isConform(t, allowed) && <span className="mr-1" style={{ color: NONCONFORM_COLOR }}>⚠</span>}
                 <span style={{ color: registry.colors[t.s] }}>{t.s}</span>
-                <span className="mx-1" style={{ color: predicateColor(t.p) }}>─{predicateLabel(t.p)}→</span>
+                <span className="mx-1" style={{ color: isConform(t, allowed) ? predicateColor(t.p) : NONCONFORM_COLOR }}>─{predicateLabel(t.p)}→</span>
                 <span style={{ color: registry.colors[t.t] }}>{t.t}</span>
               </div>
               <div className="flex items-center gap-2">
