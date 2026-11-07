@@ -204,9 +204,12 @@ export class ReconciliationService {
   async getNodes(options: {
     limit?: number;
     centrality_type?: 'degree' | 'betweenness' | 'eigenvector';
+    /** sous-corpus : identifiants des documents cochés */
+    books?: string[];
   } = {}): Promise<GraphData> {
     const params = new URLSearchParams();
     if (options.limit) params.append('limit', options.limit.toString());
+    if (options.books?.length) params.append('books', options.books.join(','));
     if (options.centrality_type) params.append('centrality_type', options.centrality_type);
 
     // Use Vercel proxy for graph data (avoids CORS issues)

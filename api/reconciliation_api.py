@@ -1000,11 +1000,12 @@ def get_graph_nodes():
                 // PRINCIPLE #2: Books as core entities - CENTER graph around books
                 // Step 1: Get all books with their degree
                 MATCH (book:BOOK)
+                WHERE $books = [] OR book.filesystem_id IN $books
                 WITH collect({node: book, degree: SIZE([(book)--() | 1]), isBook: true}) as allBooks
 
                 // Step 2: Get distinct neighbors of books (1-hop from books)
                 MATCH (book:BOOK)-[]-(neighbor)
-                WHERE NOT neighbor:BOOK
+                WHERE NOT neighbor:BOOK AND ($books = [] OR book.filesystem_id IN $books)
                 WITH allBooks, neighbor, SIZE([(neighbor)--() | 1]) as neighborDegree
                 ORDER BY neighborDegree DESC
 
@@ -1028,7 +1029,9 @@ def get_graph_nodes():
                     degree DESC
                 """
 
-            result = session.run(query, limit=limit)
+            # Sous-corpus : seuls les documents cochés et leurs entités
+            books_filter = [b for b in request.args.get('books', '').split(',') if b]
+            result = session.run(query, limit=limit, books=books_filter)
             nodes = []
 
             for record in result:

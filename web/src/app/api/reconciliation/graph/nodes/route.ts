@@ -17,6 +17,8 @@ export async function GET(request: NextRequest) {
     const params = new URLSearchParams()
     params.append('limit', limit)
     params.append('centrality_type', centralityType)
+    const books = searchParams.get('books')
+    if (books) params.append('books', books)
     // Books-only interface: exclude the Cahiers de doléances corpus sharing the Neo4j instance
     if (CORPUS_GENRE) params.append('genre', CORPUS_GENRE)
 

@@ -220,6 +220,7 @@ function CorpusExplorer() {
   const [books, setBooks] = useState<Book[]>([])
   // Sous-corpus coché ; le premier document sert de document principal (graphe, requête simple)
   const [checkedBooks, setCheckedBooks] = useState<string[]>([])
+  const [graphReloadTick, setGraphReloadTick] = useState(0)
   const selectedBook = checkedBooks[0] ?? ''
   const multiBook = checkedBooks.length > 1
   const [mode, setMode] = useState<'local' | 'global'>('local')
@@ -424,7 +425,7 @@ function CorpusExplorer() {
 
     // Reload reconciliation graph for new book context
     loadReconciliationGraph()
-  }, [selectedBook])
+  }, [checkedBooks.join(','), graphReloadTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Timer effect for processing duration
   useEffect(() => {
@@ -481,15 +482,20 @@ function CorpusExplorer() {
 
 
   const GRAPH_CACHE_TTL = 30 * 60 * 1000 // 30 minutes
-  const getGraphCacheKey = () => `semanticrag-graph-cache-${selectedBook || 'all'}`
+  const getGraphCacheKey = () => `semanticrag-graph-cache-${checkedBooks.join(',') || 'all'}`
 
+  // Dernier sous-corpus demandé : un chargement en cours pour un autre sous-corpus est relancé à la fin
+  const wantedBooksRef = useRef('')
+  wantedBooksRef.current = checkedBooks.join(',')
   const loadReconciliationGraph = async () => {
+    // Pas de graphe tant que les documents ne sont pas connus (sinon on charge tout le corpus pour rien)
+    if (!checkedBooks.length) return
     // Guard against double execution (React Strict Mode) and redundant calls for same book
     if (graphLoadingRef.current) {
       console.log('⏭️ Graph loading already in progress, skipping duplicate call')
       return
     }
-    if (lastLoadedBookRef.current === selectedBook && reconciliationData?.nodes?.length) {
+    if (lastLoadedBookRef.current === checkedBooks.join(',') && reconciliationData?.nodes?.length) {
       console.log('⏭️ Graph already loaded for this book, skipping')
       return
     }
@@ -511,7 +517,7 @@ function CorpusExplorer() {
           setShowLoadingOverlay(false)
           setLoadingProgress(null)
           graphLoadingRef.current = false
-          lastLoadedBookRef.current = selectedBook
+          lastLoadedBookRef.current = checkedBooks.join(',')
           return
         } else {
           console.log('🔄 Cache expired, fetching fresh data')
@@ -533,7 +539,7 @@ function CorpusExplorer() {
 
       // Start with a more focused set of high-centrality nodes
       setLoadingProgress({ step: 'nodes', current: 0, total: 300 })
-      const nodesData = await reconciliationService.getNodes({ limit: 300 })
+      const nodesData = await reconciliationService.getNodes({ limit: 300, books: checkedBooks })
       if (nodesData.success && nodesData.nodes.length > 0) {
         const nodeIds = nodesData.nodes.map(node => node.id)
         console.log(`📊 Loaded ${nodeIds.length} high-centrality nodes`)
@@ -641,7 +647,9 @@ function CorpusExplorer() {
       setShowLoadingOverlay(false) // Hide loading overlay once data is loaded
       setLoadingProgress(null)
       graphLoadingRef.current = false // Reset guard for future loads
-      lastLoadedBookRef.current = selectedBook // Mark book as loaded
+      lastLoadedBookRef.current = checkedBooks.join(',') // Mark book as loaded
+      // La sélection a changé pendant le chargement : on recharge pour le sous-corpus voulu
+      if (wantedBooksRef.current !== checkedBooks.join(',')) setGraphReloadTick(t => t + 1)
     }
   }
 
