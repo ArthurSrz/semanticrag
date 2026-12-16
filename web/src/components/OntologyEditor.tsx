@@ -22,21 +22,24 @@ import GuidedTour, { type TourStep } from './GuidedTour'
 import AppNav, { AppBrand } from './AppNav'
 import { useSearchParams } from 'next/navigation'
 
-// Les textes d'explication qui etaient sur la page (introduction, role de chaque panneau) vivent ici.
-const ONTOLOGY_TOUR: TourStep[] = [
-  { title: 'Une lecture par chercheur', text: 'Chaque chercheur construit sa lecture du corpus ; l’outil sert ensuite à confronter ces lectures sur les mêmes textes et les mêmes questions. Une lecture est une ontologie : chaque classe est un type d’entité que l’extraction a le droit de produire, chaque flèche un prédicat autorisé.' },
-  { target: 'navigation', title: 'Trois vues, une navigation', text: '« Graphe » explore le corpus, « Ma lecture » construit votre schéma, « Confronter » met deux lectures face au même extrait. La vue et les lectures A et B sont dans l’adresse : le bouton Retour fonctionne et un lien ouvre directement une confrontation.' },
-  { target: 'version', title: 'La lecture ouverte', text: 'Une lecture se désigne par son nom, son auteur, puis son numéro. Nommez la vôtre ici (Entrée enregistre le nom) ; le menu en ouvre une autre. « Dériver » crée votre lecture à partir de celle qui est ouverte. En vue « Confronter », on choisit ici les lectures A et B, et ⇄ les inverse.' },
-  { target: 'versions', title: 'Le tiroir « Lectures »', text: 'Toutes les lectures, avec leur auteur et leur statut. « Créer ma lecture à partir de celle-ci » est le geste d’entrée. « ouvrir » affiche une lecture, « comparer » la place en B, face à la vôtre. Dessous, les enregistrements successifs de la lecture ouverte : comparer, ou restaurer un état antérieur.' },
-  { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche : son édition s’ouvre dans le tiroir de droite (Échap le referme, Suppr retire la sélection). Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer. Pendant une comparaison, les deux lectures (A à gauche, B à droite) s’éditent de la même façon : le clavier agit sur celle où vous avez cliqué en dernier, et un bandeau dit ce qui n’est que dans A, dans les deux, ou que dans B.' },
-  { target: 'edition', title: 'La barre du schéma', text: '« Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). « Recentrer » cadre tout le schéma, les classes sans relation peuvent être masquées, « Exporter » produit un SVG, un PNG ou le JSON de la lecture.' },
-  { target: 'enregistrer', title: 'Enregistrer, puis publier', text: 'Dans l’en-tête de chaque lecture, l’icône disquette enregistre le brouillon : elle demande pourquoi vous modifiez (un point ambre signale des modifications en attente). « Publier » fige la lecture : elle ne pourra plus être modifiée, seulement dérivée, et les autres chercheurs pourront la confronter à la leur.' },
-  { target: 'pied', title: 'Le pied', text: 'En vue « Ma lecture » : nombre de classes et de relations ; les alertes du schéma (erreurs, classes orphelines) se déplient dans l’en-tête de la lecture. En vue « Confronter » : progression en cours, dernier test, dernier passage enregistré.' },
-  { target: 'reglages', title: 'Confronter : les réglages', text: 'Le tiroir « Réglages » choisit l’extrait (document et nombre de chunks) et les questions de recherche. Ce jeu de questions est partagé par toutes les lectures : cochez celles à poser au GraphRAG ; la réponse attendue et les verbatims servent de référence.' },
-  { target: 'lancer', title: 'Confronter sur un extrait', text: '« Confronter sur cet extrait » envoie les lectures A et B, l’une après l’autre, au modèle sur le même passage du corpus et montre ce que chacune en extrait ; rien n’est écrit en base. Il ne s’agit pas de juger laquelle est la bonne. « Évaluer cette lecture » enregistre trois passages de la lecture A : le modèle ne rend jamais deux fois la même extraction, seul un écart qui se répète est imputable à l’ontologie. « Détail » ouvre les statistiques, les relations et le prompt du dernier test.' },
-  { target: 'sections', title: 'Trois sections', text: '« Test comparatif » : les deux lectures du même extrait, côte à côte. « Réponses enregistrées » : le dernier passage évalué de A et de B, question par question. « Évaluations » : conformité et scores de la lecture A, par révision.' },
-  { target: 'corrections', title: 'Corriger l’extraction', text: 'Sous le graphe extrait : renommez une entité, changez sa classe ou le prédicat d’une relation, supprimez ce qui est faux, puis « Relancer avec ces corrections ». Une correction de prédicat peut devenir un exemple de la relation.' },
-  { target: 'theme', title: 'Thème', text: 'Sombre comme l’explorateur, ou clair : le choix est mémorisé sur ce poste.' },
+// Une visite par onglet, dans le sens de l'outil : chaque chercheur construit sa lecture, puis les
+// lectures se confrontent. Chaque visite situe son onglet dans ce parcours et renvoie au suivant.
+const LECTURE_TOUR: TourStep[] = [
+  { title: 'Ma lecture : votre point de vue sur le corpus', text: 'Un même corpus ne dit pas la même chose selon ce qu’on y cherche. Ici, chaque chercheur pose son propre regard : quels types d’entités compter (les classes) et quels liens admettre entre elles (les relations). Ce schéma est votre lecture. Elle n’a pas à ressembler à celle des autres.' },
+  { target: 'versions', title: '1. Créer la vôtre', text: 'Le tiroir « Lectures » montre celles de vos collègues. Ne modifiez pas la leur : « Créer ma lecture à partir de celle-ci » en dérive une à votre nom.' },
+  { target: 'version', title: '2. La signer', text: 'Donnez-lui un nom qui dit votre angle (« acteur-réseau », « normatif-effectif »…), puis Entrée. C’est par ce nom et le vôtre que les autres la retrouveront.' },
+  { target: 'edition', title: '3. Poser vos catégories', text: '« Classe » ajoute un type d’entité, « Relation » relie deux classes (départ, puis cible). Cliquez un élément pour le définir : cette définition est ce que le modèle lira pour extraire. Suppr le retire.' },
+  { target: 'enregistrer', title: '4. La rendre discutable', text: 'La disquette enregistre votre brouillon, avec la raison du changement. « Publier » fige la lecture : vous ne la modifiez plus, et vos collègues peuvent la confronter à la leur.' },
+  { target: 'versions', title: '5. Regarder celle d’un collègue', text: 'Dans le tiroir, « comparer » place une autre lecture face à la vôtre. Un bandeau montre ce qui n’existe que chez vous, que chez l’autre, ou chez les deux : c’est là que le désaccord commence à se voir.' },
+  { target: 'navigation', title: 'Ensuite : confronter', text: 'Deux schémas différents ne disent pas encore ce qu’ils changent. « Confronter » les applique au même texte et aux mêmes questions.' },
+]
+const CONFRONTER_TOUR: TourStep[] = [
+  { title: 'Confronter : deux lectures, un même texte', text: 'Ici, votre lecture et celle d’un collègue sont appliquées au même extrait et aux mêmes questions de recherche. Le but n’est pas de désigner la bonne, mais de rendre le désaccord visible pour pouvoir en discuter.' },
+  { target: 'version', title: '1. Qui confronte-t-on ?', text: 'A est votre lecture, B celle d’un collègue. ⇄ échange les places.' },
+  { target: 'reglages', title: '2. Sur quoi ?', text: 'Le tiroir « Réglages » fixe le terrain commun : le document, le nombre de passages, et les questions de recherche. Elles sont les mêmes pour tous : c’est ce qui rend les lectures comparables.' },
+  { target: 'lancer', title: '3. Lancer la confrontation', text: '« Confronter sur cet extrait » fait lire le même texte par A puis par B (2 à 4 minutes, rien n’est enregistré). « Évaluer cette lecture » enregistre trois passages de A, pour que vos collègues puissent s’y reporter.' },
+  { target: 'sections', title: '4. Lire le désaccord', text: '« Test comparatif » : ce que chacune extrait, et les entités que les deux ont vues mais classées autrement. « Réponses enregistrées » : les réponses de A et de B à chaque question, côte à côte. « Évaluations » : les passages enregistrés de A.' },
+  { target: 'navigation', title: 'Ensuite : en discuter, puis revenir', text: 'Un écart est un sujet de discussion entre chercheurs, pas une erreur à corriger. S’il vous fait changer d’avis, revenez dans « Ma lecture », ajustez votre schéma et confrontez à nouveau.' },
 ]
 import OntologyMini from './OntologyMini'
 import TestComparison, { RecordedAnswers } from './TestComparison'
@@ -537,10 +540,7 @@ export default function OntologyEditor({
   }
 
   // --- interface ----------------------------------------------------------
-  // La source de l'ontologie, autrefois sous le titre de la page, ouvre la visite.
-  const tourSteps = onto.source
-    ? [{ ...ONTOLOGY_TOUR[0], text: `${ONTOLOGY_TOUR[0].text} Source : ${onto.source}` }, ...ONTOLOGY_TOUR.slice(1)]
-    : ONTOLOGY_TOUR
+  const lecture = mode === 'construire'
   return (
     <div suppressHydrationWarning className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
     {/* Theme clair memorise : la classe est posee des l'analyse du HTML, avant l'hydratation, pour ne pas
@@ -553,7 +553,7 @@ export default function OntologyEditor({
           titleClassName="text-stone-900" subtitleClassName="text-stone-500 hidden md:block"
           logoColor={theme === 'light' ? 'rgb(var(--stone-800))' : '#E8D5B7'} />
         <div className="ml-auto hidden flex-shrink-0 md:block">
-          <GuidedTour id="ontologie" steps={tourSteps} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
+          <GuidedTour id={lecture ? 'ma-lecture' : 'confronter'} steps={lecture ? LECTURE_TOUR : CONFRONTER_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
         </div>
         <button type="button" onClick={toggleTheme} className={`${tool} flex-shrink-0`} data-tour="theme"
           aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}

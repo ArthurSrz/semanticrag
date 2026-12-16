@@ -102,11 +102,12 @@ import SchemaView from './SchemaView'
 import { classCounts, computeTriples, countUntyped, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
 
 const EXPLORER_TOUR: TourStep[] = [
-  { target: 'documents', title: '1. Choisir les documents', text: 'Cochez un document ou plusieurs. Le schéma à gauche et le graphe à droite se limitent à cette sélection.' },
-  { target: 'question', title: '2. Poser une question', text: 'Tapez votre question puis Entrée. La réponse s’affiche à gauche ; chaque entité y est colorée selon sa classe, avec la classe entre parenthèses.' },
-  { target: 'schema-instancie', title: '3. Lire le schéma instancié', text: 'L’ontologie telle que les documents l’activent : taille d’une classe = entités, épaisseur d’un arc = relations, pointillé = jamais instancié, rouge = contraire à l’ontologie. Cliquez un arc pour voir ses relations dans le graphe.' },
-  { target: 'structure-tiroir', title: '4. Structure révélée', text: 'Les triples classe ─prédicat→ classe, comptés (et par document si vous en avez coché plusieurs). ¶ ouvre les extraits du texte qui les fondent.' },
-  { target: 'ariane', title: '5. Se repérer', text: 'Le fil d’Ariane indique où vous êtes : corpus, documents, question, relation, entité. Cliquez un segment pour y revenir.' },
+  { title: 'Graphe : le corpus vu par une lecture', text: 'Ce graphe n’est pas le corpus lui-même : c’est le corpus lu à travers une ontologie, celle que l’équipe a retenue comme référence. Une autre lecture en tirerait un autre graphe. Explorez-le pour voir ce que cette lecture montre, et ce qu’elle laisse de côté.' },
+  { target: 'documents', title: '1. Choisir les documents', text: 'Cochez un ou plusieurs documents : le schéma et le graphe se limitent à cette sélection.' },
+  { target: 'question', title: '2. Poser une question', text: 'Tapez une question, puis Entrée. La réponse cite les entités du graphe, colorées selon leur classe : elle ne peut dire que ce que l’ontologie a permis d’extraire.' },
+  { target: 'schema-instancie', title: '3. Voir ce que la lecture retient', text: 'L’ontologie telle que les documents l’activent : la taille d’une classe compte ses entités, l’épaisseur d’un arc ses relations, un pointillé ce qui n’apparaît jamais. Cliquez un arc pour le retrouver dans le graphe.' },
+  { target: 'graphe', title: '4. Revenir au texte', text: 'Cliquez une entité pour ouvrir sa fiche et les passages qui la fondent. C’est en relisant ces passages qu’on se demande si on les aurait classés ainsi.' },
+  { target: 'navigation', title: 'Ensuite : construire la vôtre', text: 'Vous liriez ce corpus autrement ? « Ma lecture » sert à construire votre propre ontologie, « Confronter » à la mettre face à celle d’un collègue sur le même texte.' },
 ]
 import LoadingWheel3D from './LoadingWheel3D'
 import { useDisplayRegistry } from '@/lib/ontology/registry'
