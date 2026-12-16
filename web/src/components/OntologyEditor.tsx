@@ -141,9 +141,12 @@ export default function OntologyEditor({
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const testRef = useRef<HTMLElement | null>(null)
-  const evalRef = useRef<HTMLElement | null>(null)
   const questionsRef = useRef<HTMLElement | null>(null)
-  const scrollTo = (r: React.RefObject<HTMLElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // Ouvre le tiroir « Reglages » puis y amene le bloc voulu (le tiroir replie n'a pas de geometrie).
+  const reveal = (r: React.RefObject<HTMLElement | null>) => {
+    setLeftOpen(true)
+    requestAnimationFrame(() => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   const simRef = useRef<d3.Simulation<SimClass, undefined> | null>(null)
   // Le graphe est redessiné à chaque sélection : le cadrage est conservé d'un dessin à l'autre.
   const zoomTransformRef = useRef<d3.ZoomTransform | null>(null)
@@ -152,8 +155,11 @@ export default function OntologyEditor({
   // Tiroir gauche (versions, puis reglages) et menu d'export : fermes par defaut, Echap les referme.
   const [leftOpen, setLeftOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  // Vue Evaluer : sous-onglet affiche et tiroir de detail du dernier test.
+  const [evalTab, setEvalTab] = useState<'test' | 'reponses' | 'evaluations'>('test')
+  const [detailOpen, setDetailOpen] = useState(false)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLeftOpen(false); setExportOpen(false) } }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLeftOpen(false); setExportOpen(false); setDetailOpen(false) } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -224,7 +230,15 @@ export default function OntologyEditor({
   const [pairMode, setPairMode] = useState(false)
   const [testStep, setTestStep] = useState('')
   // Par defaut, on confronte une version a celle dont elle derive.
-  useEffect(() => { setCompareTo(onto.parent ?? '') }, [onto.version, onto.parent])
+  // Sauf lecture B imposee pour la version qu'on ouvre (inversion A/B, adresse) : `nextB`.
+  // ponytail: si l'ouverture est refusee (modifications en attente), la demande reste et s'appliquera
+  // a la prochaine ouverture de cette meme version ; elle est oubliee des qu'on en ouvre une autre.
+  const nextB = useRef<{ a: string; b: string } | null>(null)
+  useEffect(() => {
+    const wanted = nextB.current
+    if (wanted && wanted.a !== onto.version) nextB.current = null
+    setCompareTo(wanted && wanted.a === onto.version ? wanted.b : onto.parent ?? '')
+  }, [onto.version, onto.parent])
 
   // Versionnage collaboratif : auteur memorise sur le poste, message par
   // enregistrement, historique des revisions et evaluations de la version.
@@ -329,8 +343,6 @@ export default function OntologyEditor({
   const floatIdle = 'border-stone-300 bg-[var(--card)] hover:border-stone-500'
   const editHead = 'mb-3 flex items-center gap-2 border-b border-stone-200 pb-2'
   const editLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500'
-  const card = 'border border-stone-300 bg-[var(--card)] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
-  const heading = 'mb-2 border-b border-stone-200 pb-1.5 text-base font-semibold text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
   const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
   const known = new Set(versions.map((v) => v.version))
@@ -948,6 +960,7 @@ export default function OntologyEditor({
       </nav>
       <span aria-hidden className="h-5 w-px bg-stone-300" />
       <div className="flex min-w-0 items-center gap-2" data-tour="version">
+        <span className={`text-xs font-semibold ${E}`}>A</span>
         <select aria-label="Version ouverte" title={onto.source || undefined} className={`${field} ${mode === 'construire' ? 'w-[5.5rem]' : 'w-56'}`} value={onto.version}
           onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
           {versionList.map((v) => (
@@ -971,7 +984,18 @@ export default function OntologyEditor({
         <span className={`${pill} ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
           {readOnly ? 'stabilisée' : 'brouillon'}
         </span>
-        {onto.parent && <span className="hidden text-xs italic text-stone-500 xl:inline">dérivée de v{onto.parent}</span>}
+        <button type="button" className={`${tool} ${E}`} aria-label="Inverser les lectures A et B" title="Inverser A et B"
+          disabled={!compareTo || testing || !!loadingVersion}
+          onClick={() => { nextB.current = { a: compareTo, b: onto.version }; openVersion(compareTo) }}>⇄</button>
+        <span className={`text-xs font-semibold ${E}`}>B</span>
+        <select aria-label="Lecture B" className={`${field} w-56 ${E}`} value={compareTo}
+          onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
+          <option value="">aucune (test simple)</option>
+          {versionList.filter((v) => v.version !== onto.version).map((v) => (
+            <option key={v.version} value={v.version}>{titleOf(v.version)}{v.version === onto.parent ? ' (parente)' : ''}</option>
+          ))}
+        </select>
+        {onto.parent && <span className={`hidden text-xs italic text-stone-500 xl:inline ${mode === 'construire' ? '' : '!hidden'}`}>dérivée de v{onto.parent}</span>}
         {loadingVersion && (
           <span role="status" className="animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
         )}
@@ -1065,12 +1089,12 @@ export default function OntologyEditor({
     )}
     <div className="relative flex min-h-0 flex-1">
       {/* Tiroir gauche, replie par defaut : un bouton sur le bord l'ouvre. */}
-      <button type="button" onClick={() => setLeftOpen((o) => !o)} aria-expanded={leftOpen} aria-controls="tiroir-gauche" data-tour="versions"
-        className={`w-8 shrink-0 border-r border-stone-300 text-xs tracking-wide hover:bg-stone-100 hover:text-stone-900 ${leftOpen ? 'bg-stone-100 text-stone-900' : 'text-stone-600'} ${B}`}>
-        <span className="rotate-180 [writing-mode:vertical-rl]">Versions</span>
+      <button type="button" onClick={() => setLeftOpen((o) => !o)} aria-expanded={leftOpen} aria-controls="tiroir-gauche" data-tour={mode === 'construire' ? 'versions' : 'reglages'}
+        className={`w-8 shrink-0 border-r border-stone-300 text-xs tracking-wide hover:bg-stone-100 hover:text-stone-900 ${leftOpen ? 'bg-stone-100 text-stone-900' : 'text-stone-700'}`}>
+        <span className="rotate-180 font-medium [writing-mode:vertical-rl]">{mode === 'construire' ? 'Versions' : 'Réglages'}</span>
       </button>
-      <aside id="tiroir-gauche" aria-label="Versions"
-        className={`${leftOpen ? B : 'hidden'} absolute inset-y-0 left-8 z-20 w-[min(23rem,calc(100%-2rem))] shrink-0 overflow-y-auto border-r border-stone-300 bg-[var(--card)] p-4 shadow-xl lg:static lg:shadow-none`}>
+      <aside id="tiroir-gauche" aria-label={mode === 'construire' ? 'Versions' : 'Réglages'}
+        className={`${leftOpen ? '' : 'hidden'} absolute inset-y-0 left-8 z-20 w-[min(23rem,calc(100%-2rem))] shrink-0 overflow-y-auto border-r border-stone-300 bg-[var(--card)] p-4 shadow-xl lg:static lg:shadow-none`}>
         <section className={B}>
           <div className={editHead}>
             <h3 className="text-base font-semibold">Versions</h3>
@@ -1168,6 +1192,86 @@ export default function OntologyEditor({
               )}
             </div>
           )}
+        </section>
+        <section className={E}>
+          <div className={editHead}>
+            <h3 className="text-base font-semibold">Réglages</h3>
+            <button type="button" onClick={() => setLeftOpen(false)} aria-label="Fermer le tiroir" className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900">✕</button>
+          </div>
+          <section ref={testRef} data-tour="test" className="mb-5">
+            <h4 className={editLabel}>Extrait (test et évaluation)</h4>
+          <div className="mb-2 flex gap-2">
+            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
+              value={sampleSlug} onChange={(e) => setSampleSlug(e.target.value)} disabled={!samples.length}>
+              {!samples.length && <option value="">aucun document disponible</option>}
+              {samples.map((d) => <option key={d.slug} value={d.slug}>{d.titre} ({d.chunks} chunks)</option>)}
+            </select>
+            <select className="rounded border border-stone-300 px-1 py-1 text-xs" value={maxChunks}
+              onChange={(e) => setMaxChunks(Number(e.target.value))}>
+              {[1, 2, 3].map((n) => <option key={n} value={n}>{n} chunk{n > 1 ? 's' : ''}</option>)}
+            </select>
+          </div>
+          </section>
+          <section ref={questionsRef}>
+            <h4 className={editLabel}>Questions de recherche</h4>
+          <p className="mb-2 text-[11px] text-stone-600">
+            {selectedQ.length ? `${selectedQ.length} question(s) selectionnee(s) pour l'evaluation` : 'Aucune question selectionnee'}
+            {' '}<button onClick={() => setEvalTab('evaluations')} className="underline">voir l&apos;evaluation</button>
+          </p>
+          <div className="space-y-3">
+            {questions.map((q) => (
+              <div key={q.id} className="rounded border border-stone-200 p-2 text-xs">
+                <div className="flex items-start gap-2">
+                  <input type="checkbox" checked={selectedQ.includes(q.id)} className="mt-1"
+                    onChange={(e) => setSelectedQ((s) => (e.target.checked ? [...s, q.id] : s.filter((x) => x !== q.id)))} />
+                  <textarea value={q.question} rows={2} className="flex-1 rounded border border-stone-200 px-1 py-0.5"
+                    onChange={(e) => patchQuestion(q.id, { question: e.target.value })} />
+                  <button onClick={() => setQuestions((qs) => qs.filter((x) => x.id !== q.id))} className="text-stone-400" title="Supprimer">✕</button>
+                </div>
+                <textarea value={q.reponse_attendue} rows={3} placeholder="Reponse attendue (reference)"
+                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
+                  onChange={(e) => patchQuestion(q.id, { reponse_attendue: e.target.value })} />
+                <textarea value={q.verbatims.join('\n')} rows={2} placeholder="Verbatims attendus, un par ligne"
+                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
+                  onChange={(e) => patchQuestion(q.id, { verbatims: e.target.value.split('\n') })} />
+                {(() => {
+                  const last = lastAnswer(q.id)
+                  if (!last) return <p className="mt-1 text-[10px] text-stone-400">Pas encore de reponse du GraphRAG : cochez la question puis lancez un test ou une evaluation.</p>
+                  const sc = last.score
+                  return (
+                    <div className="mt-1 rounded border border-stone-200 bg-stone-50 p-1.5">
+                      <p className="text-[10px] text-stone-500">Reponse du GraphRAG ({last.origine})</p>
+                      {sc.erreur ? <p className="text-red-700">{sc.erreur}</p> : (
+                        <>
+                          <p className={`whitespace-pre-wrap ${sc.insuffisant ? 'text-amber-700' : 'text-stone-700'}`}>{sc.reponse}</p>
+                          <p className="mt-1 text-[10px] text-stone-500">
+                            {sc.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
+                            {sc.reference_disponible
+                              ? <>lexical {sc.lexical ?? '·'} · semantique {sc.semantique ?? '·'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
+                              : <>sans reference : redigez la reponse attendue ci-dessus, ou copiez celle-ci pour l&apos;amender</>}
+                          </p>
+                          {!!sc.reponse && (
+                            <button onClick={() => patchQuestion(q.id, { reponse_attendue: sc.reponse ?? '' })}
+                              className="mt-1 rounded border border-stone-300 px-2 py-0.5 text-[10px]">Copier comme reference</button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                })()}
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => setQuestions((qs) => [...qs, { id: `q${qs.length + 1}`, question: '', reponse_attendue: '', verbatims: [] }])}
+              className="rounded border border-stone-300 px-2 py-1 text-xs">+ question</button>
+            <button onClick={saveQuestions} disabled={savingQuestions || !questions.length}
+              className="flex-1 rounded border border-stone-900 px-2 py-1 text-xs disabled:opacity-40">
+              {savingQuestions ? 'Enregistrement…' : 'Enregistrer le jeu de questions'}
+            </button>
+          </div>
+          {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
+          </section>
         </section>
       </aside>
 
@@ -1405,15 +1509,25 @@ export default function OntologyEditor({
         )}
       </div>
 
-      {/* Vue Evaluer (disposition provisoire, refondue a l'etape suivante). */}
-      <div className={`min-w-0 flex-1 overflow-y-auto p-4 ${E}`}>
-      <div className="flex flex-col gap-4 lg:flex-row">
-      <div className="min-w-0 flex-1">
-        <div className={E}>
+      {/* Vue Evaluer : meme grammaire que Construire (tiroirs, barre flottante, pied). */}
+      <div className={`relative min-w-0 flex-1 ${E}`}>
+        <div className="absolute inset-0 flex flex-col">
+          <div role="tablist" aria-label="Sections de l'évaluation" className="flex shrink-0 gap-6 border-b border-stone-300 px-4 text-sm" data-tour="sections">
+            {([['test', 'Test comparatif'], ['reponses', 'Réponses enregistrées'], ['evaluations', 'Évaluations']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={evalTab === id} onClick={() => setEvalTab(id)}
+                className={`-mb-px border-b-2 py-2 ${evalTab === id ? 'border-stone-900 font-semibold text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-900'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {/* Les trois sections restent montees : un test en cours et les corrections saisies survivent au changement d'onglet. */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-4">
+            <div role="tabpanel" aria-label="Test comparatif" className={evalTab === 'test' ? '' : 'hidden'}>
+              {testError && <p className="mb-2 text-sm text-red-700">{testError}</p>}
         {!testResult && (
-          <p className="border border-dashed border-stone-300 p-6 font-srag text-lg italic text-stone-500">
+          <p className="border border-dashed border-stone-300 p-6 text-sm italic text-stone-500">
             {testing ? 'Extraction en cours : les deux lectures s’afficheront ici, côte à côte.'
-              : 'À droite, choisissez un extrait et la version à confronter à celle-ci, puis lancez le test. Les deux lectures s’afficheront ici, côte à côte.'}
+              : 'Choisissez l’extrait dans « Réglages » et la lecture B dans l’en-tête, puis cliquez « Tester ». Les deux lectures s’afficheront ici, côte à côte.'}
           </p>
         )}
         {pairMode && testResult && testOntology && (
@@ -1485,61 +1599,113 @@ export default function OntologyEditor({
             </button>
           </p>
         )}
-
+            </div>
+            <div role="tabpanel" aria-label="Réponses enregistrées" className={evalTab === 'reponses' ? '' : 'hidden'}>
+              {!compareTo && <p className="border border-dashed border-stone-300 p-6 text-sm italic text-stone-500">Choisissez une lecture B dans l’en-tête : les réponses enregistrées des deux versions s’afficheront ici, question par question.</p>}
         {compareTo && (
           <RecordedAnswers versionA={onto.version} versionB={compareTo} titleOf={titleOf} questions={questions}
             stamp={evaluations.reduce((n, e) => n + e.passages, 0)} />
         )}
-        </div>
-      </div>
-      <aside className="w-full space-y-4 lg:w-96">
-        <section ref={testRef} data-tour="test" className={`${card} ${E}`}>
-          <h3 className={heading}>Tester sur un extrait</h3>
-          <label className="mb-2 flex items-center gap-2 text-xs">
-            <span className="font-srag text-base italic text-stone-600">Lecture A</span>
-            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" value={onto.version}
-              onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
-              {versionList.map((v) => <option key={v.version} value={v.version}>{titleOf(v.version)} ({v.status === 'stable' ? 'stabilisée' : 'brouillon'})</option>)}
-            </select>
-          </label>
-          <p className="mb-2 text-xs text-stone-500">
-            Envoie l&apos;ontologie affichee (meme non enregistree) au modele sur un passage
-            reel du corpus, et montre ce qu&apos;il en extrait. Rien n&apos;est ecrit en base.
-          </p>
-          <div className="mb-2 flex gap-2">
-            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
-              value={sampleSlug} onChange={(e) => setSampleSlug(e.target.value)} disabled={!samples.length}>
-              {!samples.length && <option value="">aucun document disponible</option>}
-              {samples.map((d) => <option key={d.slug} value={d.slug}>{d.titre} ({d.chunks} chunks)</option>)}
-            </select>
-            <select className="rounded border border-stone-300 px-1 py-1 text-xs" value={maxChunks}
-              onChange={(e) => setMaxChunks(Number(e.target.value))}>
-              {[1, 2, 3].map((n) => <option key={n} value={n}>{n} chunk{n > 1 ? 's' : ''}</option>)}
-            </select>
-          </div>
-          <p className="mb-2 text-[11px] text-stone-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
-          <label className="mb-2 flex items-center gap-2 text-xs">
-            <span className="font-srag text-base italic text-stone-600">Lecture B</span>
-            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" value={compareTo}
-              onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
-              <option value="">aucune (test simple)</option>
-              {versionList.filter((v) => v.version !== onto.version).map((v) => (
-                <option key={v.version} value={v.version}>{titleOf(v.version)}{v.version === onto.parent ? ' (parente)' : ''}</option>
-              ))}
-            </select>
-          </label>
-          <button onClick={() => runTest()} disabled={testing || !sampleSlug || !!errors.length}
-            className="w-full rounded bg-stone-900 px-3 py-1.5 text-sm text-[var(--on-ink)] disabled:opacity-40">
-            {testing ? `Extraction ${testStep || 'en cours'}… (30 s à 2 min chacune)` : compareTo ? `Comparer ${titleOf(onto.version)} et ${titleOf(compareTo)}` : 'Lancer le test'}
-          </button>
-          {compareTo && !testing && (
-            <p className="mt-1 text-[11px] text-stone-500">
-              2 extractions à la suite, {selectedQ.length ? `${selectedQ.length} question(s) posée(s) à chacune : 10 à 15 min` : '2 à 4 min'}.
-            </p>
+            </div>
+            <div role="tabpanel" aria-label="Évaluations" data-tour="evaluations" className={`max-w-4xl ${evalTab === 'evaluations' ? '' : 'hidden'}`}>
+              <h3 className="mb-2 text-base font-semibold text-stone-900">Évaluation de {titleOf(onto.version)}</h3>
+          {(() => {
+            const doc = samples.find((d) => d.slug === sampleSlug)?.titre
+            const minutes = 3 * (selectedQ.length ? 4 : 1)
+            const requetes = 3 * (selectedQ.length ? 15 + 2 * selectedQ.length : 2)
+            const Row = ({ ok, label, hint, action, onAction }: { ok: boolean | null; label: string; hint?: string; action?: string; onAction?: () => void }) => (
+              <li className="flex items-start gap-1.5">
+                <span className={ok === true ? 'text-emerald-700' : ok === false ? 'text-red-700' : 'text-stone-400'}>{ok === true ? '✓' : ok === false ? '✗' : '○'}</span>
+                <span className="flex-1">
+                  <span className="font-semibold">{label}</span>{hint && <> — {hint}</>}
+                  {action && <> <button onClick={onAction} className="underline">{action}</button></>}
+                </span>
+              </li>
+            )
+            return (
+              <>
+                <ul className="mb-2 space-y-1 text-xs text-stone-700">
+                  <Row ok={!!onto.revision} label="Revision enregistree"
+                    hint={onto.revision ? `${onto.author || 'anonyme'}, ${onto.revision.slice(0, 15)}` : "enregistrez le brouillon (barre du haut) : une mesure se rattache a une revision"} />
+                  <Row ok={!!sampleSlug} label="Extrait choisi"
+                    hint={sampleSlug ? `${doc}, ${maxChunks} chunk${maxChunks > 1 ? 's' : ''}` : 'aucun document disponible'}
+                    action="modifier" onAction={() => reveal(testRef)} />
+                  <Row ok={selectedQ.length ? true : null} label="Questions de recherche"
+                    hint={selectedQ.length ? selectedQ.join(', ') + ' (posees au GraphRAG a chaque passage)' : "aucune : l'evaluation mesurera seulement la conformite de l'extraction"}
+                    action="choisir" onAction={() => reveal(questionsRef)} />
+                </ul>
+                {onto.revision && sampleSlug && (
+                  <p className="mb-2 text-xs text-stone-500">
+                    3 passages sur <em>{doc}</em> ({maxChunks} chunk{maxChunks > 1 ? 's' : ''})
+                    {selectedQ.length ? `, questions ${selectedQ.join(' et ')}` : ''} — ≈ {minutes} min, ~{requetes} requetes au modele.
+                  </p>
+                )}
+              </>
+            )
+          })()}
+          {!!evaluations.length && (
+            <table className="w-full text-[11px]">
+              <thead><tr className="text-left text-stone-500"><th>revision</th><th>pass.</th><th>conf.</th><th>ent.</th><th>rel.</th><th>viol.</th><th>gCO₂</th><th>lex.</th><th>sem.</th><th>insuf.</th></tr></thead>
+              <tbody>
+                {evaluations.map((a) => (
+                  <tr key={a.revision} className={a.revision === onto.revision ? 'font-semibold' : ''}>
+                    <td title={a.revision}>{a.revision.slice(0, 15)}</td><td>{a.passages}</td>
+                    <td>{Math.round(a.taux_conformite * 100)} %</td><td>{a.entites_moy}</td><td>{a.relations_moy}</td>
+                    <td title={Object.entries(a.violations_par_relation).map(([k, v]) => `${k}: ${v}`).join(', ')}>{a.violations_moy}</td>
+                    <td>{(a.kgCO2eq_moy * 1000).toFixed(2)}</td>
+                    <td>{a.questions_lexical_moy ?? '·'}</td><td>{a.questions_semantique_moy ?? '·'}</td>
+                    <td>{a.questions_taux_insuffisant == null ? '·' : `${Math.round(a.questions_taux_insuffisant * 100)} %`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-          {testError && <p className="mt-2 text-xs text-red-700">{testError}</p>}
+          {evaluations.some((a) => a.questions && Object.keys(a.questions).length) && (
+            <table className="mt-2 w-full text-[11px]">
+              <thead><tr className="text-left text-stone-500"><th>question</th>
+                {evaluations.map((a) => <th key={a.revision} title={a.revision}>{a.revision.slice(0, 15)}</th>)}</tr></thead>
+              <tbody>
+                {questions.map((q) => (
+                  <tr key={q.id}>
+                    <td title={q.question}>{q.id}</td>
+                    {evaluations.map((a) => {
+                      const s = a.questions?.[q.id]
+                      return <td key={a.revision} title={s ? `${s.runs} passage(s), verbatims ${s.verbatims_reponse_moy}/${q.verbatims.length}` : ''}>
+                        {!s ? '·' : s.lexical_moy == null ? (s.taux_insuffisant >= 1 ? 'insuf.' : 'sans ref.') : `${s.lexical_moy} / ${s.semantique_moy ?? '·'}`}
+                      </td>
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+            </div>
+          </div>
 
-          {testResult && (
+          <div className="absolute bottom-4 left-1/2 z-10 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-stone-300 bg-[var(--card)] px-3 py-2 text-xs shadow-xl" data-tour="lancer">
+            <button type="button" onClick={() => { setEvalTab('test'); runTest() }} disabled={testing || !sampleSlug || !!errors.length}
+              title={compareTo ? `Comparer ${titleOf(onto.version)} et ${titleOf(compareTo)} sur le même extrait` : 'Lancer le test sur l’extrait choisi'}
+              className="flex h-8 items-center gap-1.5 rounded-md bg-stone-900 px-3 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">
+              <span aria-hidden>▶</span>{testing ? `Extraction ${testStep || 'en cours'}…` : compareTo ? 'Tester A et B' : 'Tester'}
+            </button>
+            <button type="button" onClick={() => { setEvalTab('evaluations'); evaluate(3) }} disabled={!onto.revision || !sampleSlug || evaluating > 0 || testing}
+              title="3 passages sur l’extrait, enregistrés et agrégés par révision" className={tool}>
+              <span aria-hidden>▶</span>{evaluating ? `Passage ${evaluating} / ${evalTotal}…` : 'Évaluer (3 passages)'}
+            </button>
+            <button type="button" className={tool} disabled={!testResult} aria-expanded={detailOpen} onClick={() => setDetailOpen((o) => !o)}
+              title="Statistiques du test, relations extraites et prompt envoyé au modèle">Détail</button>
+            <span className="text-stone-500">
+              test : {compareTo ? (selectedQ.length ? '10 à 15 min' : '2 à 4 min') : '30 s à 2 min'} · évaluation : ≈ {3 * (selectedQ.length ? 4 : 1)} min
+            </span>
+          </div>
+
+          {/* Tiroir droit : detail du dernier test (statistiques, relations, prompt). */}
+          {detailOpen && testResult && (
+            <aside className={editWin} role="dialog" aria-label="Détail du test" data-tour="detail">
+              <div className={editHead}>
+                <h3 className="text-base font-semibold">Détail du test</h3>
+                <button type="button" onClick={() => setDetailOpen(false)} className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900" aria-label="Fermer">✕</button>
+              </div>
             <div className="mt-3 space-y-2 text-xs">
               <p className="text-stone-600">
                 {testResult.resultat.entities.length} entites, {testResult.resultat.relations.length} relations —{' '}
@@ -1616,7 +1782,7 @@ export default function OntologyEditor({
                 <p className="text-emerald-700">✓ extraction entierement conforme a l&apos;ontologie</p>
               )}
               <details>
-                <summary className="cursor-pointer text-stone-600">Liste des relations (le graphe est sous le canevas)</summary>
+                <summary className="cursor-pointer text-stone-600">Liste des relations extraites</summary>
                 <ul className="mt-1 max-h-48 overflow-auto rounded bg-stone-50 p-2">
                   {testResult.resultat.relations.map((r, i) => (
                     <li key={i} className="mb-1">
@@ -1632,162 +1798,13 @@ export default function OntologyEditor({
                 <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-stone-50 p-2 text-[11px]">{testResult.prompt}</pre>
               </details>
             </div>
+            </aside>
           )}
-        </section>
-
-        <section ref={evalRef} data-tour="evaluations" className={`${card} ${E}`}>
-          <h3 className={heading}>Évaluation de {titleOf(onto.version)}</h3>
-          <p className="mb-2 text-xs text-stone-500">
-            Plusieurs passages sur le meme extrait, agreges par revision : seul un ecart qui se repete est
-            imputable a l&apos;ontologie, pas au modele.
-          </p>
-          {(() => {
-            const doc = samples.find((d) => d.slug === sampleSlug)?.titre
-            const minutes = 3 * (selectedQ.length ? 4 : 1)
-            const requetes = 3 * (selectedQ.length ? 15 + 2 * selectedQ.length : 2)
-            const Row = ({ ok, label, hint, action, onAction }: { ok: boolean | null; label: string; hint?: string; action?: string; onAction?: () => void }) => (
-              <li className="flex items-start gap-1.5">
-                <span className={ok === true ? 'text-emerald-700' : ok === false ? 'text-red-700' : 'text-stone-400'}>{ok === true ? '✓' : ok === false ? '✗' : '○'}</span>
-                <span className="flex-1">
-                  <span className="font-semibold">{label}</span>{hint && <> — {hint}</>}
-                  {action && <> <button onClick={onAction} className="underline">{action}</button></>}
-                </span>
-              </li>
-            )
-            return (
-              <>
-                <ul className="mb-2 space-y-1 text-xs text-stone-700">
-                  <Row ok={!!onto.revision} label="Revision enregistree"
-                    hint={onto.revision ? `${onto.author || 'anonyme'}, ${onto.revision.slice(0, 15)}` : "enregistrez le brouillon (barre du haut) : une mesure se rattache a une revision"} />
-                  <Row ok={!!sampleSlug} label="Extrait choisi"
-                    hint={sampleSlug ? `${doc}, ${maxChunks} chunk${maxChunks > 1 ? 's' : ''}` : 'aucun document disponible'}
-                    action="modifier" onAction={() => scrollTo(testRef)} />
-                  <Row ok={selectedQ.length ? true : null} label="Questions de recherche"
-                    hint={selectedQ.length ? selectedQ.join(', ') + ' (posees au GraphRAG a chaque passage)' : "aucune : l'evaluation mesurera seulement la conformite de l'extraction"}
-                    action="choisir" onAction={() => scrollTo(questionsRef)} />
-                </ul>
-                {onto.revision && sampleSlug && (
-                  <p className="mb-2 text-xs text-stone-500">
-                    3 passages sur <em>{doc}</em> ({maxChunks} chunk{maxChunks > 1 ? 's' : ''})
-                    {selectedQ.length ? `, questions ${selectedQ.join(' et ')}` : ''} — ≈ {minutes} min, ~{requetes} requetes au modele.
-                  </p>
-                )}
-                <button onClick={() => evaluate(3)} disabled={!onto.revision || !sampleSlug || evaluating > 0 || testing}
-                  className="mb-2 w-full rounded border border-stone-900 px-3 py-1.5 text-sm disabled:opacity-40">
-                  {evaluating ? `Passage ${evaluating} / ${evalTotal} — extraction${selectedQ.length ? ', index GraphRAG et questions' : ''}…` : 'Lancer l\'evaluation (3 passages)'}
-                </button>
-              </>
-            )
-          })()}
-          {!!evaluations.length && (
-            <table className="w-full text-[11px]">
-              <thead><tr className="text-left text-stone-500"><th>revision</th><th>pass.</th><th>conf.</th><th>ent.</th><th>rel.</th><th>viol.</th><th>gCO₂</th><th>lex.</th><th>sem.</th><th>insuf.</th></tr></thead>
-              <tbody>
-                {evaluations.map((a) => (
-                  <tr key={a.revision} className={a.revision === onto.revision ? 'font-semibold' : ''}>
-                    <td title={a.revision}>{a.revision.slice(0, 15)}</td><td>{a.passages}</td>
-                    <td>{Math.round(a.taux_conformite * 100)} %</td><td>{a.entites_moy}</td><td>{a.relations_moy}</td>
-                    <td title={Object.entries(a.violations_par_relation).map(([k, v]) => `${k}: ${v}`).join(', ')}>{a.violations_moy}</td>
-                    <td>{(a.kgCO2eq_moy * 1000).toFixed(2)}</td>
-                    <td>{a.questions_lexical_moy ?? '·'}</td><td>{a.questions_semantique_moy ?? '·'}</td>
-                    <td>{a.questions_taux_insuffisant == null ? '·' : `${Math.round(a.questions_taux_insuffisant * 100)} %`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {evaluations.some((a) => a.questions && Object.keys(a.questions).length) && (
-            <table className="mt-2 w-full text-[11px]">
-              <thead><tr className="text-left text-stone-500"><th>question</th>
-                {evaluations.map((a) => <th key={a.revision} title={a.revision}>{a.revision.slice(0, 15)}</th>)}</tr></thead>
-              <tbody>
-                {questions.map((q) => (
-                  <tr key={q.id}>
-                    <td title={q.question}>{q.id}</td>
-                    {evaluations.map((a) => {
-                      const s = a.questions?.[q.id]
-                      return <td key={a.revision} title={s ? `${s.runs} passage(s), verbatims ${s.verbatims_reponse_moy}/${q.verbatims.length}` : ''}>
-                        {!s ? '·' : s.lexical_moy == null ? (s.taux_insuffisant >= 1 ? 'insuf.' : 'sans ref.') : `${s.lexical_moy} / ${s.semantique_moy ?? '·'}`}
-                      </td>
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-
-        <section ref={questionsRef} className={`${card} ${E}`}>
-          <h3 className={heading}>Questions de recherche</h3>
-          <p className="mb-2 text-xs text-stone-500">
-            Jeu de test partage par toutes les versions. Cochez les questions a poser au GraphRAG : elles seront
-            incluses dans le prochain test et dans la prochaine evaluation. La reponse attendue et les verbatims
-            servent de reference.
-          </p>
-          <p className="mb-2 text-[11px] text-stone-600">
-            {selectedQ.length ? `${selectedQ.length} question(s) selectionnee(s) pour l'evaluation` : 'Aucune question selectionnee'}
-            {' '}<button onClick={() => scrollTo(evalRef)} className="underline">↑ lancer l&apos;evaluation</button>
-          </p>
-          <div className="space-y-3">
-            {questions.map((q) => (
-              <div key={q.id} className="rounded border border-stone-200 p-2 text-xs">
-                <div className="flex items-start gap-2">
-                  <input type="checkbox" checked={selectedQ.includes(q.id)} className="mt-1"
-                    onChange={(e) => setSelectedQ((s) => (e.target.checked ? [...s, q.id] : s.filter((x) => x !== q.id)))} />
-                  <textarea value={q.question} rows={2} className="flex-1 rounded border border-stone-200 px-1 py-0.5"
-                    onChange={(e) => patchQuestion(q.id, { question: e.target.value })} />
-                  <button onClick={() => setQuestions((qs) => qs.filter((x) => x.id !== q.id))} className="text-stone-400" title="Supprimer">✕</button>
-                </div>
-                <textarea value={q.reponse_attendue} rows={3} placeholder="Reponse attendue (reference)"
-                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
-                  onChange={(e) => patchQuestion(q.id, { reponse_attendue: e.target.value })} />
-                <textarea value={q.verbatims.join('\n')} rows={2} placeholder="Verbatims attendus, un par ligne"
-                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
-                  onChange={(e) => patchQuestion(q.id, { verbatims: e.target.value.split('\n') })} />
-                {(() => {
-                  const last = lastAnswer(q.id)
-                  if (!last) return <p className="mt-1 text-[10px] text-stone-400">Pas encore de reponse du GraphRAG : cochez la question puis lancez un test ou une evaluation.</p>
-                  const sc = last.score
-                  return (
-                    <div className="mt-1 rounded border border-stone-200 bg-stone-50 p-1.5">
-                      <p className="text-[10px] text-stone-500">Reponse du GraphRAG ({last.origine})</p>
-                      {sc.erreur ? <p className="text-red-700">{sc.erreur}</p> : (
-                        <>
-                          <p className={`whitespace-pre-wrap ${sc.insuffisant ? 'text-amber-700' : 'text-stone-700'}`}>{sc.reponse}</p>
-                          <p className="mt-1 text-[10px] text-stone-500">
-                            {sc.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
-                            {sc.reference_disponible
-                              ? <>lexical {sc.lexical ?? '·'} · semantique {sc.semantique ?? '·'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
-                              : <>sans reference : redigez la reponse attendue ci-dessus, ou copiez celle-ci pour l&apos;amender</>}
-                          </p>
-                          {!!sc.reponse && (
-                            <button onClick={() => patchQuestion(q.id, { reponse_attendue: sc.reponse ?? '' })}
-                              className="mt-1 rounded border border-stone-300 px-2 py-0.5 text-[10px]">Copier comme reference</button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )
-                })()}
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-2">
-            <button onClick={() => setQuestions((qs) => [...qs, { id: `q${qs.length + 1}`, question: '', reponse_attendue: '', verbatims: [] }])}
-              className="rounded border border-stone-300 px-2 py-1 text-xs">+ question</button>
-            <button onClick={saveQuestions} disabled={savingQuestions || !questions.length}
-              className="flex-1 rounded border border-stone-900 px-2 py-1 text-xs disabled:opacity-40">
-              {savingQuestions ? 'Enregistrement…' : 'Enregistrer le jeu de questions'}
-            </button>
-          </div>
-          {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
-        </section>
-      </aside>
-      </div>
+        </div>
       </div>
     </div>
 
-    {/* Pied : compteurs et alertes du schema. */}
+    {/* Pied : compteurs et alertes du schema ; en vue Evaluer, progression et dernier passage. */}
     <footer className="shrink-0 border-t border-stone-300 px-4 py-1.5 text-xs text-stone-500" data-tour="pied">
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${B}`}>
         <span>{onto.classes.length} classe(s) · {onto.relations.length} relation(s)</span>
@@ -1812,6 +1829,23 @@ export default function OntologyEditor({
             ? <>dernier enregistrement : {onto.author || 'anonyme'}, {when(onto.saved_at)} · </>
             : <>version d&apos;origine, sans enregistrement · </>)}
           Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.
+        </span>
+      </div>
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${E}`}>
+        {testing && <span role="status" className="animate-pulse text-stone-900">Extraction {testStep || 'en cours'}… (30 s à 2 min chacune)</span>}
+        {evaluating > 0 && <span role="status" className="animate-pulse text-stone-900">Passage {evaluating} / {evalTotal} : extraction{selectedQ.length ? ', index GraphRAG et questions' : ''}…</span>}
+        {testError && <span className="text-red-700">{testError}</span>}
+        {testResult && !testing && (
+          <span>
+            dernier test : {testResult.resultat.entities.length} entités, {testResult.resultat.relations.length} relations, {testResult.modele}, {testResult.duree_s} s
+            {testResult.carbone.kgCO2eq != null && <>, {(testResult.carbone.kgCO2eq * 1000).toFixed(2)} g CO₂eq</>}
+          </span>
+        )}
+        {!testing && !evaluating && !testResult && !testError && <span>aucun test lancé</span>}
+        <span className="ml-auto">
+          {runs.length
+            ? <>dernier passage enregistré : {when(runs[runs.length - 1].evaluated_at)}, révision {runs[runs.length - 1].revision.slice(0, 15)}</>
+            : 'aucun passage enregistré pour cette version'}
         </span>
       </div>
     </footer>

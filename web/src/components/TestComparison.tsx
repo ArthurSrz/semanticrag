@@ -55,7 +55,7 @@ function Column({ run, tag }: { run: TestRun; tag: string }) {
   return (
     <div className="min-w-0">
       <p className="border-b border-stone-300 pb-1 text-xs text-stone-600">
-        <span className="mr-2 font-srag text-2xl font-medium text-stone-900">{tag} · {run.label}</span>
+        <span className="mr-2 text-base font-semibold text-stone-900">{tag} · {run.label}</span>
         {run.result.modele}, {run.result.duree_s} s{grams(run.result.carbone.kgCO2eq) && `, ${grams(run.result.carbone.kgCO2eq)}`}
       </p>
       <OntologyMini ontology={run.ontology} title={`Ontologie appliquée (${run.label})`} />
@@ -96,7 +96,7 @@ export default function TestComparison({ a, b, pending, questions, onClose }: {
   return (
     <section className="mt-4 border border-stone-300 bg-[var(--card)] p-4">
       <div className="mb-3 flex items-baseline border-b border-stone-200 pb-1.5">
-        <h3 className="font-srag text-xl font-medium text-stone-900">Deux lectures du même extrait</h3>
+        <h3 className="text-base font-semibold text-stone-900">Deux lectures du même extrait</h3>
         <button className="ml-auto text-xs underline" onClick={onClose}>fermer la comparaison</button>
       </div>
 
@@ -128,13 +128,13 @@ export default function TestComparison({ a, b, pending, questions, onClose }: {
       <div className="grid gap-4 lg:grid-cols-2">
         <Column run={a} tag="A" />
         {b ? <Column run={b} tag="B" /> : (
-          <p className="self-start border-b border-stone-300 pb-1 font-srag text-2xl text-stone-500">B · {pending}</p>
+          <p className="self-start border-b border-stone-300 pb-1 text-base text-stone-500">B · {pending}</p>
         )}
       </div>
 
       {(!!qa.length || !!qb.length) && (
         <div className="mt-4 space-y-3 text-xs">
-          <h4 className="font-srag text-lg font-medium text-stone-900">Les mêmes questions, deux réponses</h4>
+          <h4 className="text-sm font-semibold text-stone-900">Les mêmes questions, deux réponses</h4>
           {qa.map((pa) => {
             const pb = qb.find((x) => x.id === pa.id)
             return (
@@ -192,13 +192,13 @@ export function RecordedAnswers({ versionA, versionB, titleOf, questions, stamp 
 
   return (
     <section className="mt-4 border border-stone-300 bg-[var(--card)] p-4 text-xs">
-      <h3 className="mb-1 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium text-stone-900">Réponses enregistrées par les évaluations</h3>
+      <h3 className="mb-1 border-b border-stone-200 pb-1.5 text-base font-semibold text-stone-900">Réponses enregistrées par les évaluations</h3>
       <div className="grid gap-4 lg:grid-cols-2">
         {cols.map(({ v, run, n }) => (
           <p key={v} className="text-stone-600">
-            <span className="mr-2 font-srag text-lg font-medium text-stone-900">{titleOf(v)}</span>
+            <span className="mr-2 text-sm font-semibold text-stone-900">{titleOf(v)}</span>
             {run ? <>{new Date(run.evaluated_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, {run.modele}, {run.document} ({run.chunks} chunks) — dernier de {n} passage(s)</>
-              : runs[v] === undefined ? 'lecture…' : 'pas encore évaluée avec des questions : lancez son évaluation à droite.'}
+              : runs[v] === undefined ? 'lecture…' : 'pas encore évaluée avec des questions : lancez son évaluation.'}
           </p>
         ))}
       </div>
