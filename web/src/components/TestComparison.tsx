@@ -194,8 +194,8 @@ export function RecordedAnswers({ versionA, versionB, titleOf, questions, stamp 
     <section className="mt-4 border border-stone-300 bg-[var(--card)] p-4 text-xs">
       <h3 className="mb-1 border-b border-stone-200 pb-1.5 text-base font-semibold text-stone-900">Réponses enregistrées par les évaluations</h3>
       <div className="grid gap-4 lg:grid-cols-2">
-        {cols.map(({ v, run, n }) => (
-          <p key={v} className="text-stone-600">
+        {cols.map(({ v, run, n }, i) => (
+          <p key={i} className="text-stone-600">
             <span className="mr-2 text-sm font-semibold text-stone-900">{titleOf(v)}</span>
             {run ? <>{new Date(run.evaluated_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, {run.modele}, {run.document} ({run.chunks} chunks) — dernier de {n} passage(s)</>
               : runs[v] === undefined ? 'lecture…' : 'pas encore évaluée avec des questions : lancez son évaluation.'}
