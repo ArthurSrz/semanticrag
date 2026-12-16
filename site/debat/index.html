@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trois lectures d'un même entretien — SemanticRAG</title>
+<style>
+:root { --paper:#f6f2ea; --card:#fffdf8; --ink:#1c1917; --mute:#78716c; --rule:#d6d3d1; --a:#b45309; --b:#1d4ed8; --c:#15803d; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1280px; margin:0 auto; padding:2rem 1.25rem 4rem; }
+h1,h2,h3,.tag,.lede { font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif; font-weight:500; }
+.kicker { font-size:.75rem; letter-spacing:.18em; text-transform:uppercase; color:var(--mute); }
+h1 { font-size:clamp(2rem,5vw,3.4rem); line-height:1.05; margin:.4rem 0 .6rem; }
+header { border-bottom:2px solid var(--ink); padding-bottom:1.2rem; margin-bottom:2rem; }
+header p { max-width:60rem; }
+h2 { font-size:1.7rem; border-bottom:1px solid var(--rule); padding-bottom:.3rem; margin:2.8rem 0 1rem; }
+.grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+.reading,.question,.limits { background:var(--card); border:1px solid var(--rule); padding:1.1rem 1.2rem; }
+.reading { border-top:4px solid; } .rA { border-top-color:var(--a); } .rB { border-top-color:var(--b); } .rC { border-top-color:var(--c); }
+.tag { margin:0; font-size:1.05rem; font-style:italic; } .rA .tag { color:var(--a); } .rB .tag { color:var(--b); } .rC .tag { color:var(--c); }
+.tag span { font:.72rem system-ui,sans-serif; color:var(--mute); font-style:normal; margin-left:.4rem; }
+.reading h3 { margin:.1rem 0 .3rem; font-size:1.5rem; } .lede { margin:0 0 .7rem; font-size:1.1rem; }
+svg { width:100%; height:auto; display:block; }
+.edge { fill:none; stroke:#a8a29e; stroke-width:1.2; }
+.rel { font:9px system-ui,sans-serif; fill:#44403c; text-anchor:middle; paint-order:stroke; stroke:var(--card); stroke-width:3px; }
+.cls { font:600 10px system-ui,sans-serif; fill:#1c1917; text-anchor:middle; }
+.voc { font-size:.82rem; margin:.3rem 0; color:#44403c; overflow-wrap:anywhere; }
+table { border-collapse:collapse; width:100%; font-size:.92rem; } .scroll { overflow-x:auto; }
+th,td { text-align:left; padding:.45rem .7rem; border-bottom:1px solid var(--rule); font-variant-numeric:tabular-nums; white-space:nowrap; }
+thead th { font-weight:500; color:var(--mute); }
+.question { margin-top:1rem; } .question h3 { margin:0 0 .5rem; font-size:1.3rem; line-height:1.3; }
+.question h3 span { font-style:italic; color:var(--mute); margin-right:.4rem; }
+.note { margin:0 0 .7rem; max-width:62rem; }
+summary { cursor:pointer; font-size:.9rem; text-decoration:underline; }
+.answers { display:grid; gap:1.2rem; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); margin-top:.9rem; }
+.answer { border-top:3px solid; padding-top:.5rem; font-size:.88rem; min-width:0; }
+.answer h5 { margin:.9rem 0 .2rem; font-size:.92rem; } .answer p { margin:.4rem 0; } .answer ul { margin:.3rem 0; padding-left:1.1rem; }
+nav { display:flex; gap:.9rem; flex-wrap:wrap; font-size:.9rem; } a { color:inherit; }
+figure { margin:0; } img { width:100%; border:1px solid var(--rule); display:block; } figcaption { font-size:.82rem; color:var(--mute); margin-top:.3rem; }
+.limits li { margin:.35rem 0; } footer { margin-top:3rem; font-size:.82rem; color:var(--mute); }
+</style></head><body><main>
+<header>
+  <p class="kicker">Enssib · SemanticRAG · mise en débat</p>
+  <h1>Trois lectures d'un même entretien</h1>
+  <p>Une ontologie dit ce que l'extraction a le droit de voir dans un texte. Nous avons appliqué trois ontologies au même extrait d'entretien,
+  posé les mêmes cinq questions de recherche à chacun des graphes obtenus, et mis les réponses côte à côte. L'objet n'est pas de désigner la bonne lecture,
+  mais de rendre visible ce que chaque cadre fait voir et ce qu'il laisse dans l'ombre.</p>
+  <p><strong>Protocole.</strong> Extrait : <code>entretien_n2_anonymise</code>, 3 passages de texte. Modèle : <code>gemma-4-31b-it</code> (Albert, Etalab).
+  Chaque lecture est évaluée plusieurs fois ; les réponses affichées sont celles du dernier passage.</p>
+  <nav><span>Questions :</span><a href='#q1'>q1</a><a href='#q2'>q2</a><a href='#q3'>q3</a><a href='#q4'>q4</a><a href='#q5'>q5</a><a href="#limites">limites</a></nav>
+</header>
+
+<h2>Les trois lectures</h2>
+<div class="grid">
+      <article class="reading rA">
+        <p class="tag">A · v1.4</p><h3>La lecture de l&#x27;équipe</h3><p class="lede">Qui fait quoi, sur quoi, dans quels documents, et quand.</p>
+        <svg viewBox="-10 -62 440 454" role="img" aria-label="Schéma de l'ontologie v1.4 : 5 classes, 14 relations"><defs><marker id="arr" viewBox="0 -5 10 10" refX="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,-5L10,0L0,5" fill="#78716c"/></marker></defs><path d="M236,62 Q248,99 284,90" class="edge" marker-end="url(#arr)"/><text x="254" y="77" class="rel"><tspan x="254" dy="0">a_un_discours_sur</tspan><tspan x="254" dy="10">est_forme_a</tspan><tspan x="254" dy="10">realise</tspan></text><path d="M312,136 Q286,165 312,191" class="edge" marker-end="url(#arr)"/><text x="299" y="164" class="rel"><tspan x="299" dy="0">agit_sur</tspan></text><path d="M225,73 Q239,148 296,195" class="edge" marker-end="url(#arr)"/><text x="249" y="136" class="rel"><tspan x="249" dy="0">agit_sur</tspan><tspan x="249" dy="10">a_une_opinion_sur</tspan></text><path d="M286,209 Q223,142 136,122" class="edge" marker-end="url(#arr)"/><text x="217" y="154" class="rel"><tspan x="217" dy="0">a_pour_type</tspan></text><path d="M224,47 Q250,-17 210,-17 T196,47" class="edge"/><text x="210" y="-28" class="rel"><tspan x="210" dy="0">appartient_a</tspan><tspan x="210" dy="10">est_en_relation_avec</tspan></text><path d="M210,77 Q184,165 210,250" class="edge" marker-end="url(#arr)"/><text x="197" y="159" class="rel"><tspan x="197" dy="0">citer_par</tspan><tspan x="197" dy="10">ecrit</tspan></text><path d="M297,132 Q239,182 226,254" class="edge" marker-end="url(#arr)"/><text x="250" y="187" class="rel"><tspan x="250" dy="0">decrit</tspan></text><path d="M286,239 Q248,231 239,266" class="edge" marker-end="url(#arr)"/><text x="255" y="242" class="rel"><tspan x="255" dy="0">porte_sur</tspan></text><path d="M134,239 Q146,276 181,266" class="edge" marker-end="url(#arr)"/><text x="152" y="264" class="rel"><tspan x="152" dy="0">publie_en</tspan></text><path d="M286,121 Q197,142 136,208" class="edge" marker-end="url(#arr)"/><text x="204" y="153" class="rel"><tspan x="204" dy="0">dure</tspan></text><circle cx="210" cy="47" r="30" fill="#fb6f7c"/><text x="210" y="51" class="cls">Acteur</text><circle cx="312" cy="106" r="30" fill="#3dd6dc"/><text x="312" y="110" class="cls">Activite</text><circle cx="312" cy="224" r="30" fill="#6f6ff2"/><text x="312" y="228" class="cls">Objet</text><circle cx="210" cy="283" r="30" fill="#8eeea8"/><text x="210" y="287" class="cls">Document</text><circle cx="108" cy="224" r="30" fill="#fdb035"/><text x="108" y="228" class="cls">Temporalité</text><circle cx="108" cy="106" r="30" fill="#e7e5e4"/><text x="108" y="110" class="cls">Thesaurus</text></svg>
+        <details class="voc"><summary>Relations en toutes lettres</summary>a_un_discours_sur (Acteur → Activite), agit_sur (Activite/Acteur → Objet), a_une_opinion_sur (Acteur → Objet), a_pour_type (Objet → Thesaurus), appartient_a (Acteur → Acteur), est_en_relation_avec (Acteur → Acteur), citer_par (Acteur → Document), ecrit (Acteur → Document), decrit (Activite → Document), porte_sur (Objet → Document), est_forme_a (Acteur → Activite), publie_en (Temporalité → Document), dure (Activite → Temporalité), realise (Acteur → Activite)</details>
+      </article>
+      <article class="reading rB">
+        <p class="tag">B · v1.5</p><h3>Acteur-réseau</h3><p class="lede">Qui rallie qui, à quelle cause, par quels écrits et par quels lieux de passage.</p>
+        <svg viewBox="-10 -62 440 454" role="img" aria-label="Schéma de l'ontologie v1.5 : 5 classes, 7 relations"><defs><marker id="arr" viewBox="0 -5 10 10" refX="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,-5L10,0L0,5" fill="#78716c"/></marker></defs><path d="M186,65 Q139,67 124,109" class="edge" marker-end="url(#arr)"/><text x="147" y="77" class="rel"><tspan x="147" dy="0">passe_par</tspan></text><path d="M234,65 Q251,109 296,109" class="edge" marker-end="url(#arr)"/><text x="258" y="98" class="rel"><tspan x="258" dy="0">opere</tspan></text><path d="M219,76 Q220,162 269,229" class="edge" marker-end="url(#arr)"/><text x="232" y="157" class="rel"><tspan x="232" dy="0">prend_position_dans</tspan></text><path d="M298,111 Q281,67 237,66" class="edge" marker-end="url(#arr)"/><text x="274" y="78" class="rel"><tspan x="274" dy="0">enrole</tspan></text><path d="M313,157 Q276,186 290,229" class="edge" marker-end="url(#arr)"/><text x="289" y="190" class="rel"><tspan x="289" dy="0">repond_a</tspan></text><path d="M298,146 Q216,173 167,241" class="edge" marker-end="url(#arr)"/><text x="224" y="184" class="rel"><tspan x="224" dy="0">inscrit_dans</tspan></text><path d="M201,76 Q151,146 151,229" class="edge" marker-end="url(#arr)"/><text x="163" y="149" class="rel"><tspan x="163" dy="0">produit</tspan></text><circle cx="210" cy="47" r="30" fill="#fb6f7c"/><text x="210" y="51" class="cls">Actant</text><circle cx="322" cy="129" r="30" fill="#3dd6dc"/><text x="322" y="133" class="cls">Traduction</text><circle cx="279" cy="260" r="30" fill="#6f6ff2"/><text x="279" y="264" class="cls">Controverse</text><circle cx="141" cy="260" r="30" fill="#8eeea8"/><text x="141" y="264" class="cls">Inscription</text><circle cx="98" cy="129" r="30" fill="#fdb035"/><text x="98" y="133" class="cls">Point de passage</text></svg>
+        <details class="voc"><summary>Relations en toutes lettres</summary>passe_par (Actant → Point_de_passage), opere (Actant → Traduction), prend_position_dans (Actant → Controverse), enrole (Traduction → Actant), repond_a (Traduction → Controverse), inscrit_dans (Traduction → Inscription), produit (Actant → Inscription)</details>
+      </article>
+      <article class="reading rC">
+        <p class="tag">C · v1.6</p><h3>Prescrit / effectif</h3><p class="lede">Ce que la règle demande, ce qui se fait réellement, l&#x27;écart entre les deux et ses raisons.</p>
+        <svg viewBox="-10 -62 440 454" role="img" aria-label="Schéma de l'ontologie v1.6 : 6 classes, 8 relations"><defs><marker id="arr" viewBox="0 -5 10 10" refX="9" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,-5L10,0L0,5" fill="#78716c"/></marker></defs><path d="M210,77 Q184,165 210,250" class="edge" marker-end="url(#arr)"/><text x="197" y="164" class="rel"><tspan x="197" dy="0">prescrit</tspan></text><path d="M236,62 Q248,99 284,90" class="edge" marker-end="url(#arr)"/><text x="254" y="87" class="rel"><tspan x="254" dy="0">emane_de</tspan></text><path d="M286,239 Q248,231 239,266" class="edge" marker-end="url(#arr)"/><text x="255" y="242" class="rel"><tspan x="255" dy="0">realise</tspan></text><path d="M210,253 Q236,165 210,80" class="edge" marker-end="url(#arr)"/><text x="223" y="156" class="rel"><tspan x="223" dy="0">applique</tspan><tspan x="223" dy="10">detourne</tspan><tspan x="223" dy="10">devance</tspan></text><path d="M108,194 Q134,165 108,139" class="edge" marker-end="url(#arr)"/><text x="121" y="166" class="rel"><tspan x="121" dy="0">justifie_par</tspan></text><path d="M123,198 Q181,149 194,76" class="edge" marker-end="url(#arr)"/><text x="170" y="143" class="rel"><tspan x="170" dy="0">porte_sur</tspan></text><circle cx="210" cy="47" r="30" fill="#fb6f7c"/><text x="210" y="51" class="cls">Norme</text><circle cx="312" cy="106" r="30" fill="#3dd6dc"/><text x="312" y="110" class="cls">Instance</text><circle cx="312" cy="224" r="30" fill="#6f6ff2"/><text x="312" y="228" class="cls">Acteur</text><circle cx="210" cy="283" r="30" fill="#8eeea8"/><text x="210" y="287" class="cls">Pratique</text><circle cx="108" cy="224" r="30" fill="#fdb035"/><text x="108" y="228" class="cls">Ecart</text><circle cx="108" cy="106" r="30" fill="#fddc3a"/><text x="108" y="110" class="cls">Justification</text></svg>
+        <details class="voc"><summary>Relations en toutes lettres</summary>prescrit (Norme → Pratique), emane_de (Norme → Instance), realise (Acteur → Pratique), applique (Pratique → Norme), detourne (Pratique → Norme), devance (Pratique → Norme), justifie_par (Ecart → Justification), porte_sur (Ecart → Norme)</details>
+      </article></div>
+
+<h2>Ce que chaque lecture extrait</h2>
+<div class="scroll"><table>
+<thead><tr><th>Lecture</th><th>Passages</th><th>Entités (moy.)</th><th>Relations (moy.)</th><th>Relations hors cadre (moy.)</th><th>CO₂ par passage</th></tr></thead>
+<tbody><tr><th>A · v1.4</th><td>2</td><td>21.0</td><td>19.0</td><td>1.0</td><td>0.18 g</td></tr><tr><th>B · v1.5</th><td>4</td><td>18.2</td><td>12.2</td><td>0.5</td><td>0.13 g</td></tr><tr><th>C · v1.6</th><td>3</td><td>16.7</td><td>13.7</td><td>4.0</td><td>0.13 g</td></tr></tbody></table></div>
+<p>« Hors cadre » : relations extraites qui ne respectent pas le domaine ou le codomaine déclaré dans l'ontologie.
+La lecture C sort de son propre cadre à chaque passage : sa relation <code>prescrit</code> n'admet qu'une pratique pour cible, alors que le texte dit aussi qu'une norme s'impose à des personnes.</p>
+
+<h2>Les mêmes questions, trois réponses</h2>
+      <section class="question" id="q1">
+        <h3><span>q1</span> Quelles sont les representations de l&#x27;ecoresponsabilite selon le type d&#x27;acteur, et comment les confronter ?</h3>
+        <p class="note">Les trois lectures opposent l&#x27;institution au chercheur. A distingue trois niveaux (institution, laboratoire, individu). B insiste sur les écrits et les outils par lesquels l&#x27;institution agit (rapport, cellule, bilans carbone) et nomme la « sobriété des données ». C qualifie l&#x27;approche institutionnelle de « normative » et oppose démarche descendante et réflexivité du chercheur. Les écarts sont ici de cadrage, pas de fond.</p>
+        <details><summary>Lire les trois réponses</summary><div class="answers"><div class='answer rA'><p class='tag'>A · v1.4 <span>passage du 2026-12-16 à 16:59 UTC</span></p><p>L&#x27;analyse des données permet de distinguer différentes représentations de l&#x27;écoresponsabilité selon que l&#x27;acteur est une instance institutionnelle, une unité de recherche opérationnelle ou un chercheur individuel. Ces visions varient entre une approche stratégique, une approche comptable et une approche pragmatique.</p>
+<h5>Les représentations selon le type d&#x27;acteur</h5>
+<p><strong>1. L&#x27;approche institutionnelle (INSERM et Direction)</strong></p>
+<p>Pour l&#x27;INSERM, l&#x27;écoresponsabilité est perçue comme un objectif stratégique de positionnement. L&#x27;institution cherche à devenir un « acteur majeur » de la transition écologique dans le domaine de la recherche en santé. Cette vision se traduit par une structuration administrative, notamment via la création de la « Cellule Transition Écologique et Risques Sociaux et Environnementaux », chargée d&#x27;implémenter des actions de Responsabilité Sociétale des Entreprises (RSE) et d&#x27;accompagner les unités dans leurs bilans carbone.</p>
+<p><strong>2. L&#x27;approche opérationnelle (Laboratoire 1, INSERM)</strong></p>
+<p>Au niveau du laboratoire, l&#x27;écoresponsabilité est représentée par la mesure et la réduction concrète des émissions de CO2. Ici, la transition écologique est quantifiée. Le Laboratoire 1, en tant qu&#x27;unité pilote, identifie des sources de pollution spécifiques : les déplacements en avion pour les conférences et, pour d&#x27;autres laboratoires de biologie, l&#x27;usage massif de consommables plastiques liés aux expérimentations animales. L&#x27;effort se concentre sur des leviers techniques, comme la réduction de l&#x27;impact énergétique du calcul intensif (clusters de cartes graphiques et stockage de données).</p>
+<p><strong>3. L&#x27;approche individuelle (Personne D - Chercheur)</strong></p>
+<p>Pour le chercheur, l&#x27;écoresponsabilité est perçue de manière plus nuancée et moins prioritaire que l&#x27;éthique des données. Personne D reconnaît la nécessité de réduire l&#x27;impact informatique, mais considère que la consommation énergétique liée à l&#x27;IA et aux calculs GPU est relativement limitée comparée aux activités de biologie. Surtout, Personne D distingue nettement l&#x27;éthique « normative » (anonymisation, droit d&#x27;accès aux données patients), qu&#x27;il place au premier plan, de la dimension écologique, qu&#x27;il ne considère pas comme une priorité immédiate dans le cadre de l&#x27;éthique de la recherche.</p>
+<h5>Confrontation des représentations</h5>
+<p>La confrontation de ces points de vue révèle des tensions et des décalages significatifs :</p>
+<ul>
+<li><strong>Tension Éthique vs Écologie :</strong> Il existe un dialogue, notamment entre Personne B (l&#x27;intervieweuse) et Personne D, sur l&#x27;intégration de la transition écologique dans le cadre global de l&#x27;éthique. Alors que l&#x27;intervieweuse suggère que l&#x27;environnement pourrait être une dimension de l&#x27;éthique, le chercheur maintient une séparation, priorisant la protection des données personnelles sur les enjeux environnementaux.</li>
+<li><strong>Décalage entre Ambition et Réalité :</strong> Le rapport produit par la promotion des cadres souligne que l&#x27;INSERM est en retard par rapport à d&#x27;autres instituts comme l&#x27;INRAE. Cela montre un écart entre l&#x27;ambition affichée par la direction et l&#x27;état réel des pratiques.</li>
+<li><strong>Différenciation des impacts :</strong> La confrontation des données montre que l&#x27;écoresponsabilité ne signifie pas la même chose selon la discipline. Pour un biologiste, elle concerne les déchets plastiques et l&#x27;expérimentation animale ; pour un chercheur en IA comme Personne D, elle concerne le calcul intensif, bien qu&#x27;il juge cet impact moindre.</li>
+</ul></div><div class='answer rB'><p class='tag'>B · v1.5 <span>passage du 2026-12-16 à 18:48 UTC</span></p><p>L&#x27;analyse des données permet de distinguer deux visions de l&#x27;écoresponsabilité au sein de l&#x27;INSERM : une approche institutionnelle, descendante et structurelle, et une approche individuelle, centrée sur la pratique technique et l&#x27;éthique du chercheur.</p>
+<h5>La vision institutionnelle : Une stratégie de positionnement</h5>
+<p>Pour la direction de l&#x27;INSERM et les groupes de cadres, l&#x27;écoresponsabilité est perçue comme un enjeu de <strong>stratégie institutionnelle</strong>. L&#x27;objectif principal est de positionner l&#x27;institut comme un &quot;acteur majeur de la transition écologique&quot; afin de rattraper un retard constaté par rapport à d&#x27;autres instituts, comme l&#x27;INRAE.</p>
+<p>Cette vision se traduit par des démarches formelles et administratives :</p>
+<ul>
+<li><strong>La production de rapports :</strong> Une &quot;Promotion de cadres&quot; a mené des réflexions et des interviews pour aboutir au *Rapport sur la transition écologique*.</li>
+<li><strong>La création de structures dédiées :</strong> La mise en place d&#x27;une &quot;Cellule transition écologique et risques sociaux et environnementaux&quot; pour accompagner les unités.</li>
+<li><strong>Des outils de mesure et de pilotage :</strong> L&#x27;utilisation de bilans carbone pour identifier les émissions (notamment liées aux déplacements en avion) et la mise en œuvre d&#x27;actions RSE au sein d&#x27;unités pilotes, comme le Laboratoire 1.</li>
+</ul>
+<h5>La vision du chercheur : Une éthique de la sobriété technique</h5>
+<p>Pour le chercheur (représenté par la Personne D), l&#x27;écoresponsabilité ne s&#x27;inscrit pas prioritairement dans le cadre de l&#x27;éthique classique de la recherche, qui reste dominée par le droit d&#x27;usage et l&#x27;anonymisation des données patients. Cependant, elle émerge sous la forme d&#x27;une <strong>réflexion sur la sobriété numérique</strong>.</p>
+<p>L&#x27;écoresponsabilité pour l&#x27;acteur technique se manifeste par :</p>
+<ul>
+<li><strong>Le questionnement des outils :</strong> Une remise en question de la nécessité réelle d&#x27;utiliser l&#x27;intelligence artificielle (IA) ou des calculs intensifs sur des cartes graphiques lorsque des alternatives plus simples existent.</li>
+<li><strong>La sobriété des données :</strong> Une interrogation sur la possibilité de se passer de certaines données pour simplifier les processus.</li>
+<li><strong>La réduction de l&#x27;impact computationnel :</strong> Un effort pour diminuer l&#x27;empreinte carbone liée aux calculs informatiques, même si celle-ci reste faible comparée aux laboratoires de biologie (consommables, plastique).</li>
+</ul>
+<h5>Confrontation des représentations</h5>
+<p>La confrontation entre ces deux visions révèle un décalage entre la structure et l&#x27;activité :</p>
+<ul>
+<li><strong>Priorité vs Formalisme :</strong> Alors que l&#x27;institution cherche à intégrer la transition écologique dans sa stratégie globale, le chercheur considère que l&#x27;environnement n&#x27;est pas encore une &quot;dimension prioritaire numéro un&quot; dans l&#x27;éthique quotidienne de la recherche, laquelle est absorbée par les contraintes légales et réglementaires de protection des données.</li>
+<li><strong>Échelle d&#x27;action :</strong> L&#x27;institution agit sur des leviers macro (bilan carbone de l&#x27;unité, rapports de direction), tandis que le chercheur agit sur des leviers micro (choix d&#x27;un algorithme, réduction des calculs).</li>
+<li><strong>Nature de l&#x27;impact :</strong> Il existe une différence de perception du risque environnemental. Le discours institutionnel cible des émissions globales, alors que le chercheur compare son impact (numérique) à celui, beaucoup plus lourd, des laboratoires de biologie (expérimentation animale, produits chimiques).</li>
+</ul></div><div class='answer rC'><p class='tag'>C · v1.6 <span>passage du 2026-12-16 à 19:05 UTC</span></p><p>L&#x27;analyse des données permet de distinguer différentes représentations de l&#x27;écoresponsabilité selon le profil des acteurs, oscillant entre une approche institutionnelle et stratégique et une approche technique et réflexive au niveau du laboratoire.</p>
+<h5>Représentations selon le type d&#x27;acteur</h5>
+<p><strong>L&#x27;échelon institutionnel (Direction de l&#x27;INSERM et Cadres)</strong></p>
+<p>Pour l&#x27;institution, l&#x27;écoresponsabilité est perçue comme un enjeu de positionnement et de gouvernance. L&#x27;objectif est de positionner l&#x27;INSERM comme un « acteur majeur » de la transition écologique et de la recherche en santé. Cette vision se traduit par la création de structures formelles, comme la « Cellule Transition Écologique et Risques Sociaux et Environnementaux », et la mise en œuvre de recommandations issues de rapports de cadres. L&#x27;approche est ici normative et organisationnelle : il s&#x27;agit de définir des politiques RSE, d&#x27;accompagner les unités dans la réalisation de bilans carbone et de prioriser des actions à l&#x27;échelle de l&#x27;institut.</p>
+<p><strong>L&#x27;échelon opérationnel (Le Chercheur et son équipe)</strong></p>
+<p>Pour le chercheur, l&#x27;écoresponsabilité est vécue de manière beaucoup plus concrète et technique, tout en étant parfois perçue comme secondaire face aux urgences éthiques.</p>
+<ul>
+<li><strong>L&#x27;impact matériel :</strong> Le chercheur identifie des sources de pollution très précises, notamment les déplacements en avion pour les conférences, qui « plombent » le bilan carbone du Laboratoire 1.</li>
+<li><strong>L&#x27;impact numérique :</strong> Une réflexion est menée sur la réduction de l&#x27;impact des calculs informatiques, notamment via l&#x27;optimisation de l&#x27;utilisation des clusters de cartes graphiques (GPU) pour l&#x27;apprentissage d&#x27;algorithmes et le stockage intensif de données.</li>
+<li><strong>La hiérarchie des priorités :</strong> L&#x27;écoresponsabilité est vue comme une dimension de l&#x27;éthique, mais elle n&#x27;est pas considérée comme la « priorité numéro un ». Le chercheur justifie cela par une consommation énergétique jugée relativement limitée par rapport à d&#x27;autres activités (comme la biologie expérimentale avec ses consommables plastiques et essais animaux).</li>
+</ul>
+<h5>Confrontation des visions</h5>
+<p>La confrontation de ces représentations révèle un décalage entre l&#x27;ambition politique et la réalité du terrain :</p>
+<ul>
+<li><strong>L&#x27;écart de priorité :</strong> Tandis que la direction cherche à impulser une dynamique globale de transition, le chercheur place l&#x27;écoresponsabilité après les impératifs réglementaires et éthiques liés à la manipulation des données cliniques (anonymisation, droit d&#x27;utilisation). L&#x27;environnement est intégré à l&#x27;éthique, mais reste en retrait.</li>
+<li><strong>La perception de l&#x27;urgence :</strong> Il existe une tension entre la volonté institutionnelle de réduire l&#x27;empreinte carbone et le sentiment du chercheur que son impact est déjà faible. Cette perception peut freiner l&#x27;engagement si l&#x27;acteur estime que ses efforts (réduction des calculs informatiques) portent sur des volumes déjà minimes comparés à d&#x27;autres laboratoires (comme l&#x27;Institut Cochin).</li>
+<li><strong>L&#x27;approche descendante vs ascendante :</strong> L&#x27;institution impose des outils (bilan carbone, recommandations) pour structurer la démarche, alors que le chercheur développe une réflexivité propre sur l&#x27;utilité réelle de certains outils technologiques, s&#x27;interrogeant par exemple sur la nécessité absolue de recourir à l&#x27;IA ou à des calculs massifs.</li>
+</ul></div></div></details>
+      </section>
+      <section class="question" id="q2">
+        <h3><span>q2</span> Y a-t-il influence de la communaute numerique ecoresponsable vers la communaute science ouverte, a partir de quand, et avec quelle epaisseur ?</h3>
+        <p class="note">Aucune des trois lectures n&#x27;établit l&#x27;influence demandée : toutes disent que les données ne la montrent pas. A est la seule à organiser sa réponse par périodes (« il y a 10-15 ans », « aujourd&#x27;hui ») ; C date une pratique (« dix dernières années ») ; B ne date rien. L&#x27;angle mort attendu de B et C sur le « à partir de quand » ne se vérifie donc qu&#x27;en partie.</p>
+        <details><summary>Lire les trois réponses</summary><div class="answers"><div class='answer rA'><p class='tag'>A · v1.4 <span>passage du 2026-12-16 à 16:59 UTC</span></p><p>Sur la base des documents fournis, il n&#x27;est pas possible d&#x27;établir une influence directe d&#x27;une &quot;communauté numérique écoresponsable&quot; vers une &quot;communauté science ouverte&quot;, car ces termes spécifiques et leur interaction ne sont pas explicitement analysés dans les données.</p>
+<p>Toutefois, les rapports mettent en lumière des dynamiques transversales concernant l&#x27;éthique, la gestion des données et la transition écologique au sein de l&#x27;INSERM, notamment à travers le témoignage de la <strong>Personne D</strong>.</p>
+<h5>Transition Écologique et Numérique</h5>
+<p>L&#x27;influence de la dimension écologique sur les pratiques numériques est abordée sous l&#x27;angle de la réduction de l&#x27;empreinte carbone. Au sein du <strong>Laboratoire 1 de l&#x27;INSERM</strong>, unité pilote pour la Responsabilité Sociétale des Entreprises (RSE), un effort particulier est porté sur la « Réduction de l&#x27;impact des calculs informatiques ». Cela cible spécifiquement la consommation énergétique liée au calcul intensif et au stockage, notamment l&#x27;usage des clusters de cartes graphiques (GPU) utilisés pour l&#x27;apprentissage d&#x27;algorithmes d&#x27;IA.</p>
+<p>Cependant, cette préoccupation écologique semble encore marginale par rapport aux enjeux éthiques traditionnels. Lors d&#x27;un échange avec l&#x27;intervieweuse (<strong>Personne B</strong>), la Personne D affirme que la dimension écologique n&#x27;est pas une priorité numéro un dans la problématique de l&#x27;éthique de la recherche, laquelle reste centrée sur le droit d&#x27;accès et l&#x27;anonymisation des données.</p>
+<h5>Évolution de la Science et Gestion des Données</h5>
+<p>Concernant l&#x27;ouverture et la gestion des données, on observe une évolution temporelle marquée :</p>
+<ul>
+<li><strong>Il y a 10-15 ans :</strong> Les problématiques de stockage, de partage et de protection des données étaient moins prioritaires, et les erreurs de manipulation étaient plus fréquentes. Les données ouvertes pour la recherche étaient quasi inexistantes.</li>
+<li><strong>Aujourd&#x27;hui :</strong> L&#x27;accès aux données ouvertes/publiques s&#x27;est développé, nécessitant désormais souvent le dépôt d&#x27;un projet de recherche spécifique. La gestion des données (stockage, sauvegarde, protection) est devenue une priorité majeure pour les instituts et les laboratoires.</li>
+</ul>
+<h5>Synthèse sur l&#x27;« épaisseur » de l&#x27;influence</h5>
+<p>Si l&#x27;on peut parler d&#x27;une certaine « épaisseur » ou intensité, celle-ci est asymétrique :</p>
+<ul>
+<li><strong>L&#x27;éthique des données (anonymisation, droit)</strong> est très ancrée et prioritaire, surtout avec l&#x27;essor de l&#x27;IA et l&#x27;utilisation de cohortes de patients.</li>
+<li><strong>La transition écologique numérique</strong> est en phase d&#x27;implémentation via des structures comme la « Cellule Transition Écologique et Risques Sociaux et Environnementaux », mais elle est perçue par certains chercheurs comme ayant un impact relativement limité par rapport à d&#x27;autres postes d&#x27;émissions (comme les déplacements en avion ou les consommables de biologie).</li>
+</ul>
+<p>En résumé, bien que l&#x27;INSERM cherche à se positionner comme un acteur majeur de la transition écologique (en étant notamment distancé par l&#x27;INRAE sur ces thématiques), les données ne montrent pas de lien de causalité ou d&#x27;influence directe où l&#x27;écoresponsabilité numérique piloterait la science ouverte.</p></div><div class='answer rB'><p class='tag'>B · v1.5 <span>passage du 2026-12-16 à 18:48 UTC</span></p><p>Sur la base des documents fournis, il n&#x27;est pas possible de répondre précisément à la question d&#x27;une influence d&#x27;une « communauté numérique écoresponsable » vers une « communauté science ouverte », car les termes spécifiques de « science ouverte » ne sont pas explicitement traités comme une communauté distincte dans les données.</p>
+<p>Cependant, les rapports et les témoignages mettent en lumière des interactions significatives entre les enjeux de transition écologique, l&#x27;éthique de la manipulation des données et les pratiques de recherche à l&#x27;INSERM.</p>
+<h5>L&#x27;intégration de la transition écologique dans la recherche</h5>
+<p>L&#x27;INSERM cherche activement à se positionner comme un acteur majeur de la transition écologique. Cette démarche a été impulsée par un groupe de cadres qui a produit un rapport assorti de recommandations pour la direction. Cette volonté institutionnelle se traduit concrètement par :</p>
+<ul>
+<li>La création d&#x27;une <strong>Cellule Transition Écologique et Risques Sociaux et Environnementaux</strong>, qui accompagne les unités dans la réalisation de bilans carbone et la mise en place d&#x27;actions RSE.</li>
+<li>L&#x27;existence d&#x27;unités pilotes, comme le <strong>Laboratoire 1</strong>, qui programment des actions de transition écologique au sein de leur structure.</li>
+</ul>
+<h5>L&#x27;intersection entre écoresponsabilité numérique et éthique des données</h5>
+<p>L&#x27;influence de l&#x27;écoresponsabilité se manifeste notamment dans la réflexion sur le numérique et le calcul intensif. Un chercheur (Personne D) mentionne travailler sur la <strong>réduction de l&#x27;impact lié aux calculs informatiques</strong>, notamment concernant l&#x27;utilisation de clusters de cartes graphiques pour l&#x27;apprentissage d&#x27;algorithmes. Il s&#x27;interroge sur la nécessité réelle de recourir à l&#x27;Intelligence Artificielle (IA) ou à des calculs massifs, prônant une forme de <strong>« sobriété des données »</strong>.</p>
+<p>Toutefois, cette dimension écologique n&#x27;est pas encore totalement fusionnée avec l&#x27;éthique classique de la recherche. Le chercheur précise que, dans son activité, la transition écologique n&#x27;est pas la priorité numéro un de la problématique éthique. Ce sont avant tout le droit d&#x27;usage, l&#x27;anonymisation et le respect des règles de collecte des données patients qui priment.</p>
+<h5>Accès aux données et collaboration clinique</h5>
+<p>Concernant l&#x27;ouverture des données (qui se rapproche du concept de science ouverte), les documents mentionnent l&#x27;existence de <strong>« données ouvertes »</strong> ou publiques, accessibles via un dépôt de projet de recherche. Cependant, la pratique dominante reste la collaboration étroite avec les cliniciens pour accéder aux données de cohortes de patients, un processus complexe impliquant des comités d&#x27;éthique et un travail rigoureux de curation pour garantir la qualité et l&#x27;intégrité des bases de données.</p></div><div class='answer rC'><p class='tag'>C · v1.6 <span>passage du 2026-12-16 à 19:05 UTC</span></p><p>Sur la base des documents fournis, il n&#x27;est pas explicitement mentionné d&#x27;influence directe d&#x27;une « communauté numérique écoresponsable » vers une « communauté science ouverte ». Cependant, les données permettent d&#x27;analyser les interactions entre les préoccupations environnementales, la gestion des données et les pratiques de recherche au sein de l&#x27;INSERM et du Laboratoire 1.</p>
+<h5>Transition écologique et pratiques numériques</h5>
+<p>La dimension écoresponsable est présente à travers les efforts de réduction de l&#x27;empreinte carbone du Laboratoire 1. Le chercheur et son équipe se concentrent spécifiquement sur la <strong>réduction de l&#x27;impact des calculs informatiques</strong>, notamment en cherchant à diminuer la consommation énergétique liée au stockage des données, au calcul intensif et à l&#x27;utilisation de clusters de cartes graphiques (GPU).</p>
+<p>L&#x27;aspect temporel de cette démarche est lié à un travail de promotion de cadres ayant abouti au dossier *&quot;Transition écologique et recherche en santé : positionner l&#x27;INSERM comme un acteur majeur&quot;*. Ce rapport, basé sur une collecte d&#x27;expertises, a conduit à la création d&#x27;une cellule de transition écologique et risques sociaux et environnementaux au sein de l&#x27;INSERM, laquelle accompagne désormais les unités pilotes (comme le Laboratoire 1) dans la réalisation de leur bilan carbone.</p>
+<h5>Accès aux données et science ouverte</h5>
+<p>Concernant l&#x27;ouverture des données (science ouverte), les documents décrivent un cadre procédural pour l&#x27;accès aux <strong>données ouvertes et publiques</strong>. L&#x27;accès à ces ressources est médié par une pratique formelle : le <strong>dépôt d&#x27;un projet de recherche spécifique</strong> auprès d&#x27;instances de collecte de données. Cette pratique est décrite comme relativement récente, s&#x27;étant développée au cours des dix dernières années.</p>
+<h5>Analyse des intersections et &quot;épaisseur&quot; de l&#x27;influence</h5>
+<p>L&#x27;interaction entre l&#x27;éthique environnementale et la gestion des données semble encore limitée en termes d&#x27;influence mutuelle :</p>
+<ul>
+<li><strong>Priorisation :</strong> Le chercheur indique explicitement que la dimension environnementale de l&#x27;éthique n&#x27;est pas considérée comme une &quot;priorité numéro un&quot;. Les préoccupations primordiales restent le droit d&#x27;utiliser les données, leur anonymisation et le respect du cadre réglementaire.</li>
+<li><strong>Questionnement méthodologique :</strong> L&#x27;influence de l&#x27;écoresponsabilité se manifeste toutefois par un questionnement sur la nécessité technique. Le chercheur s&#x27;interroge sur l&#x27;utilité réelle de recourir systématiquement à l&#x27;IA ou à des calculs massifs, suggérant une réflexion sur la sobriété numérique appliquée à la recherche.</li>
+<li><strong>Tension réglementaire :</strong> Le système est davantage marqué par l&#x27;écart entre la propriété légale des données (patients) et la pratique réelle d&#x27;accès (via les médecins), plutôt que par une convergence entre écoresponsabilité et science ouverte.</li>
+</ul>
+<p>En résumé, si les deux thématiques (écoresponsabilité numérique et accès aux données ouvertes) coexistent et progressent au sein de l&#x27;institution, les données ne montrent pas de lien de causalité ou d&#x27;influence structurelle où l&#x27;une piloterait l&#x27;autre. L&#x27;écoresponsabilité agit davantage comme un filtre critique sur les outils de calcul que comme un moteur de la science ouverte.</p></div></div></details>
+      </section>
+      <section class="question" id="q3">
+        <h3><span>q3</span> Quels sont les noeuds intermediaires et zones de passation entre les deux communautes ?</h3>
+        <p class="note">C&#x27;est la question où les lectures divergent le plus. B nomme des lieux et des procédures de passage : les cliniciens, les archives, le comité éthique, le dépôt de projet, la formation comme « passerelle ». A fait des données de cohorte le pivot et de l&#x27;éthique une interface. C place le chercheur au centre et parle d&#x27;écart de propriété, sans citer le comité éthique ni les archives : l&#x27;angle mort attendu (pas de classe pour les lieux) se vérifie.</p>
+        <details><summary>Lire les trois réponses</summary><div class="answers"><div class='answer rA'><p class='tag'>A · v1.4 <span>passage du 2026-12-16 à 16:59 UTC</span></p><p>L&#x27;analyse des données permet d&#x27;identifier plusieurs points de convergence et zones de passation entre les différentes communautés, notamment celles centrées sur la recherche technique en IA (Personne D), la gestion des données cliniques et les initiatives de transition écologique au sein de l&#x27;INSERM.</p>
+<h5>Les données de santé : pivot central</h5>
+<p>Le principal nœud intermédiaire entre la communauté technique et la communauté clinique réside dans la manipulation des <strong>données de cohorte de patients</strong>. Ces données constituent le point de passage obligatoire où les besoins des cliniciens rencontrent l&#x27;expertise de la Personne D.</p>
+<p>La passation s&#x27;opère via un processus complexe :</p>
+<ul>
+<li><strong>L&#x27;accès et la curation :</strong> Les cliniciens, assistants et internes sont les intermédiaires qui extraient les données (souvent à partir de dossiers papier) pour créer des bases de données de recherche.</li>
+<li><strong>L&#x27;application technique :</strong> La Personne D utilise ensuite ces données pour construire des expérimentations et entraîner des algorithmes de segmentation, particulièrement avec l&#x27;essor de l&#x27;intelligence artificielle.</li>
+</ul>
+<h5>Le cadre éthique et réglementaire comme interface</h5>
+<p>L&#x27;<strong>ÉTHIQUE</strong> et les <strong>Règles de Droit</strong> servent de cadre normatif commun et de zone de régulation pour toutes les activités de manipulation de données. Ce nœud intermédiaire assure que le transfert de données entre les hôpitaux et les chercheurs respecte des standards stricts, notamment :</p>
+<ul>
+<li><strong>L&#x27;anonymisation :</strong> Condition sine qua non pour passer de la donnée clinique brute à la donnée exploitable en recherche.</li>
+<li><strong>L&#x27;autorisation :</strong> L&#x27;intervention du Comité Éthique est un point de passage critique pour valider l&#x27;utilisation des cohortes de patients.</li>
+</ul>
+<h5>La transition écologique : un nouveau point de tension</h5>
+<p>Un autre point d&#x27;intersection, plus conceptuel et émergent, se situe entre la pratique technique de la recherche et les enjeux environnementaux. On observe une zone de passation entre :</p>
+<ul>
+<li><strong>Les outils de calcul :</strong> L&#x27;utilisation de clusters de cartes graphiques (GPU) pour l&#x27;apprentissage profond.</li>
+<li><strong>La responsabilité institutionnelle :</strong> Les actions de RSE et le Bilan Carbone menés par le Laboratoire 1 de l&#x27;INSERM et la Cellule Transition Écologique.</li>
+</ul>
+<p>L&#x27;échange entre la Personne B (intervieweuse) et la Personne D illustre cette zone de friction : alors que l&#x27;institution cherche à réduire l&#x27;impact carbone des calculs informatiques, le chercheur questionne la priorité de la dimension écologique au sein du cadre éthique traditionnel, tout en reconnaissant que la consommation énergétique de l&#x27;IA reste limitée comparée aux consommables biologiques (plastiques, expérimentation animale).</p></div><div class='answer rB'><p class='tag'>B · v1.5 <span>passage du 2026-12-16 à 18:48 UTC</span></p><p>L&#x27;analyse des données permet d&#x27;identifier plusieurs points d&#x27;articulation, nœuds intermédiaires et zones de passage qui relient les différentes communautés, notamment celles centrées sur la recherche technique (algorithmes), la pratique clinique et la gestion institutionnelle au sein de l&#x27;INSERM.</p>
+<h5>Le rôle pivot des Cliniciens et de la Collaboration</h5>
+<p>Le nœud intermédiaire le plus critique est constitué par les <strong>Cliniciens</strong>. Ils servent de pont essentiel entre les chercheurs (notamment les informaticiens et les chercheurs de l&#x27;INSERM) et les données brutes.</p>
+<p>La <strong>&quot;Collaboration avec les cliniciens&quot;</strong> est explicitement définie comme un point de passage privilégié. C&#x27;est par ce canal que les chercheurs accèdent aux bases de données et effectuent la curation des données. Cette interaction est bidirectionnelle :</p>
+<ul>
+<li><strong>Accès aux données :</strong> Les cliniciens facilitent l&#x27;accès aux dossiers, qu&#x27;ils soient numérisés ou physiques.</li>
+<li><strong>Orientation technique :</strong> Via l&#x27;« Approche par le besoin clinique », les cliniciens orientent l&#x27;innovation technique en signalant les blocages professionnels et les limites des outils industriels, transformant ainsi un besoin pratique en un objectif de recherche pour le développement d&#x27;algorithmes de segmentation.</li>
+</ul>
+<h5>Zones de passage physiques et administratives</h5>
+<p>L&#x27;accès à l&#x27;information et la validation des recherches passent par des zones de passage strictes, tant matérielles que réglementaires :</p>
+<ul>
+<li><strong>Les Archives et Services Cliniques :</strong> Ce sont des points de passage physiques indispensables. Pour les données non numérisées, les cliniciens (ou leurs assistants et internes) doivent physiquement se rendre dans ces lieux pour consulter les <strong>Dossiers Papiers</strong> (dates de diagnostic, décès, etc.).</li>
+<li><strong>Le Comité Éthique :</strong> Il s&#x27;agit d&#x27;un point de passage administratif obligatoire pour tout chercheur souhaitant obtenir des autorisations pour utiliser des données de cohortes de patients, qui sont considérées comme des objets techniques sensibles.</li>
+<li><strong>Le Dépôt de Projet de Recherche :</strong> Une autre zone de passage nécessaire pour accéder aux données ouvertes ou publiques.</li>
+</ul>
+<h5>Intersections normatives et éthiques</h5>
+<p>Une autre zone de transition majeure se situe au niveau de la formation et de la réglementation. La <strong>&quot;Protection des données comme garde-fou&quot;</strong> agit comme un cadre reliant les doctorants, les chercheurs et l&#x27;institution.</p>
+<p>L&#x27;application des <strong>procédures d&#x27;anonymisation</strong> et le respect de la <strong>réglementation sur les données</strong> constituent des points de passage normatifs. La formation à l&#x27;éthique dans la recherche est, pour les doctorants, une étape obligatoire (une &quot;passerelle&quot;) avant la soutenance de leur thèse. Cette dimension éthique lie la pratique locale des laboratoires aux exigences institutionnelles de l&#x27;INSERM.</p>
+<h5>Tensions et divergences de perception</h5>
+<p>Enfin, un point de friction notable sert de nœud de réflexion entre les communautés : la <strong>Propriété des Données Cliniques</strong>. Il existe un décalage entre la réalité réglementaire (les données appartiennent aux patients) et la perception professionnelle des médecins (qui considèrent les données comme leur propriété en raison du travail de collecte). Cette controverse est un point de contact où les chercheurs observent et analysent les interactions sociales et légales au sein du réseau de santé.</p></div><div class='answer rC'><p class='tag'>C · v1.6 <span>passage du 2026-12-16 à 19:05 UTC</span></p><p>L&#x27;analyse des données permet d&#x27;identifier des points d&#x27;intersection et des zones de passation entre la communauté centrée sur le fonctionnement du Laboratoire 1 (recherche, encadrement et transition écologique) et celle centrée sur le cadre légal et l&#x27;accès aux données cliniques.</p>
+<h5>Le Chercheur : Pivot central des deux réseaux</h5>
+<p>Le chercheur constitue le nœud intermédiaire principal. Il opère à la confluence des deux problématiques :</p>
+<ul>
+<li><strong>Côté technique et académique :</strong> Il développe des algorithmes de segmentation et encadre la formation des étudiants et post-doctorants.</li>
+<li><strong>Côté réglementaire et pratique :</strong> Il est l&#x27;acteur qui utilise concrètement la pratique de l&#x27;« accès aux données via les médecins ». Il doit naviguer entre le cadre réglementaire légal et les réalités du terrain pour obtenir les bases de données nécessaires à ses travaux.</li>
+</ul>
+<h5>La gestion des données cliniques comme zone de passation</h5>
+<p>L&#x27;accès et la manipulation des données constituent la zone de passation majeure entre les activités de recherche et les contraintes légales. Plusieurs points de friction et de transition sont notables :</p>
+<ul>
+<li><strong>La collaboration avec les cliniciens :</strong> C&#x27;est l&#x27;interface pratique indispensable. Les cliniciens et les centres cliniques permettent au chercheur d&#x27;accéder aux données et d&#x27;effectuer le travail de « curation » (nettoyage et vérification), palliant ainsi les difficultés d&#x27;accès direct aux patients.</li>
+<li><strong>L&#x27;écart de propriété des données :</strong> Cette zone met en évidence une tension entre la norme légale (le patient est propriétaire) et la pratique hospitalière (le médecin se perçoit comme propriétaire en raison du travail de collecte). Le chercheur se situe au milieu de cet écart, dépendant de l&#x27;accord des médecins et des hôpitaux pour accéder informatiquement aux données.</li>
+<li><strong>L&#x27;éthique et la formation :</strong> La passation s&#x27;effectue également via la transmission du savoir. Le chercheur doit former les doctorants et post-doctorants aux règles de partage et à l&#x27;anonymisation pour éviter des erreurs (comme l&#x27;envoi de données à des tiers sans autorisation), transformant ainsi des normes légales en pratiques de laboratoire.</li>
+</ul>
+<h5>L&#x27;émergence d&#x27;une nouvelle dimension éthique</h5>
+<p>Enfin, une zone de transition commence à se dessiner entre l&#x27;éthique des données et l&#x27;éthique environnementale. Bien que le chercheur note que la dimension environnementale n&#x27;est pas encore la priorité numéro un de l&#x27;éthique, le Laboratoire 1 (unité pilote de l&#x27;INSERM) tente d&#x27;intégrer la réduction de l&#x27;empreinte carbone liée aux calculs informatiques et au stockage des données dans sa démarche globale.</p></div></div></details>
+      </section>
+      <section class="question" id="q4">
+        <h3><span>q4</span> Prescrit contre effectif : les regles institutionnelles sont-elles appliquees, detournees, ou devancees par conviction personnelle ?</h3>
+        <p class="note">C ouvre sur le contournement et nomme un « écart de propriété des données », avec ses justifications, puis classe les règles : détournées, appliquées, devancées. B conclut que les règles sont « globalement appliquées et même renforcées » et traite le détournement comme une « divergence perceptive ». A décrit surtout l&#x27;application et parle d&#x27;une « perception informelle ». La gradation suit ce que chaque ontologie permet de nommer.</p>
+        <details><summary>Lire les trois réponses</summary><div class="answers"><div class='answer rA'><p class='tag'>A · v1.4 <span>passage du 2026-12-16 à 16:59 UTC</span></p><p>Sur la base des documents fournis, la question de l&#x27;application des règles institutionnelles peut être analysée à travers le prisme de l&#x27;éthique de la recherche et de la manipulation des données personnelles, particulièrement au sein de l&#x27;INSERM.</p>
+<h5>Application et Intégration des Règles Institutionnelles</h5>
+<p>L&#x27;application des règles institutionnelles semble être devenue une priorité majeure. L&#x27;activité de <strong>manipulation des données personnelles</strong> est strictement encadrée par des &quot;Règles de Droit&quot; et un cadre normatif appelé &quot;ÉTHIQUE&quot;. Ce cadre impose des mesures concrètes, notamment le respect du droit d&#x27;accès et l&#x27;<strong>anonymisation</strong> systématique des données pour protéger l&#x27;identité des patients.</p>
+<p>L&#x27;institutionnalisation de ces règles est visible à travers :</p>
+<ul>
+<li><strong>La formation obligatoire :</strong> Les doctorants doivent impérativement suivre une formation à l&#x27;éthique dans la recherche pour pouvoir soutenir leur thèse.</li>
+<li><strong>La structure de contrôle :</strong> L&#x27;intervention d&#x27;un Comité Éthique est requise pour l&#x27;autorisation d&#x27;utiliser des données de cohortes de patients.</li>
+<li><strong>L&#x27;effort organisationnel :</strong> Des démarches sont entreprises aux niveaux de l&#x27;institut, du laboratoire et des équipes pour améliorer le stockage, la sauvegarde et la protection des données.</li>
+</ul>
+<h5>Évolutions et Pratiques : Entre &quot;Apprentissage sur le tas&quot; et Conviction</h5>
+<p>Le passage d&#x27;une application laxiste à une application rigoureuse est documenté. La Personne D admet avoir commis des &quot;bêtises&quot; il y a 10 ou 15 ans par manque d&#x27;information, soulignant que les chercheurs apprenaient autrefois &quot;sur le tas&quot;. Aujourd&#x27;hui, la rigueur est accrue pour éviter des dérives, comme le partage non autorisé d&#x27;images de patients avec des collaborateurs.</p>
+<p>En ce qui concerne les convictions personnelles, on observe une nuance dans la perception de l&#x27;éthique :</p>
+<ul>
+<li><strong>Priorisation pragmatique :</strong> Pour la Personne D, l&#x27;éthique prioritaire concerne le droit et l&#x27;anonymisation.</li>
+<li><strong>Débat sur l&#x27;écologie :</strong> Alors que l&#x27;intervieweuse (Personne B) suggère d&#x27;intégrer la transition écologique dans le cadre éthique, la Personne D considère que cette dimension n&#x27;est pas une priorité actuelle dans sa problématique d&#x27;éthique spécifique, tout en s&#x27;interrogeant personnellement sur la nécessité réelle de certains outils comme l&#x27;IA ou les calculs intensifs sur cartes graphiques.</li>
+</ul>
+<h5>Le cas particulier des données cliniques</h5>
+<p>L&#x27;application des règles se heurte parfois à une perception informelle des acteurs. Les cliniciens, qui effectuent le travail laborieux de collecte et de nettoyage des données, ont tendance à considérer ces données comme les leurs. Cependant, le cadre institutionnel et légal rappelle fermement que les données appartiennent légalement aux <strong>patients</strong>, et que les hôpitaux n&#x27;en sont que les responsables de l&#x27;archivage et de la sécurité. L&#x27;accès aux données fait donc l&#x27;objet de processus de négociation et d&#x27;autorisation formels.</p></div><div class='answer rB'><p class='tag'>B · v1.5 <span>passage du 2026-12-16 à 18:48 UTC</span></p><p>L&#x27;analyse des données fournies permet d&#x27;observer une tension complexe entre les prescriptions institutionnelles (les règles), les pratiques effectives sur le terrain et les convictions personnelles des chercheurs et cliniciens au sein de l&#x27;INSERM.</p>
+<h5>L&#x27;application et le renforcement des règles institutionnelles</h5>
+<p>Sur le plan de l&#x27;éthique et de la protection des données, les règles institutionnelles sont globalement appliquées et même renforcées. L&#x27;INSERM a mis en place des dispositifs normatifs stricts, tels que la « FORMATION À L&#x27;ÉTHIQUE DANS LA RECHERCHE », qui est devenue un point de passage obligatoire pour les doctorants avant leur soutenance de thèse.</p>
+<p>L&#x27;institution et les laboratoires locaux utilisent la protection des données comme un « garde-fou ». Cette approche vise à protéger tant le chercheur que l&#x27;institution contre les risques juridiques liés au partage accidentel de données non anonymisées. Les procédures d&#x27;anonymisation sont ainsi appliquées comme des outils techniques et normatifs pour garantir la conformité à la réglementation sur les données de santé.</p>
+<h5>Les zones de détournement et de divergence perceptive</h5>
+<p>Cependant, on observe un décalage significatif entre la réglementation légale et la perception professionnelle, notamment concernant la propriété des données cliniques. Alors que le cadre légal stipule clairement que les données appartiennent aux patients, les cliniciens ont tendance à les considérer comme leur propriété personnelle, justifiant cela par l&#x27;effort considérable fourni pour la collecte, le nettoyage et la curation des bases de données.</p>
+<p>Ce sentiment de propriété peut créer une friction avec les règles institutionnelles, car l&#x27;accès aux données, bien que réglementé par des comités d&#x27;éthique, dépend en pratique de la collaboration et de l&#x27;accord des médecins.</p>
+<h5>L&#x27;anticipation par conviction personnelle et réflexion éthique</h5>
+<p>L&#x27;aspect le plus notable de « l&#x27;effet de conviction » se retrouve dans la démarche de certains chercheurs et cadres concernant la transition écologique et la sobriété numérique.</p>
+<ul>
+<li><strong>Initiative des cadres :</strong> Un groupe appelé « Promotion de cadres à l&#x27;INSERM » a anticipé les besoins de l&#x27;institut en menant un travail de réflexion et d&#x27;interviews pour produire un rapport sur la transition écologique, visant à rattraper le retard de l&#x27;INSERM par rapport à d&#x27;autres instituts (comme l&#x27;INRAE).</li>
+<li><strong>Convictions individuelles :</strong> Certains chercheurs, comme la « Personne D », intègrent des réflexions qui dépassent les obligations institutionnelles. Cela se manifeste par une remise en question de l&#x27;utilité réelle de l&#x27;Intelligence Artificielle (IA) et des calculs intensifs sur cartes graphiques, ou par une recherche de « sobriété des données » (se demander si l&#x27;on peut se passer de certaines données pour simplifier le processus et réduire l&#x27;impact environnemental).</li>
+</ul>
+<p>En résumé, si les règles de protection des données sont strictement appliquées par nécessité de sécurité, les règles liées à l&#x27;environnement semblent être davantage portées par des convictions personnelles et des initiatives de groupes de cadres, devançant ainsi une stratégie institutionnelle encore en cours de déploiement.</p></div><div class='answer rC'><p class='tag'>C · v1.6 <span>passage du 2026-12-16 à 19:05 UTC</span></p><p>L&#x27;analyse des données révèle une tension significative entre le cadre réglementaire institutionnel et les pratiques effectives sur le terrain, oscillant entre contournement pragmatique et engagement personnel.</p>
+<h5>Un contournement pragmatique : l&#x27;accès aux données cliniques</h5>
+<p>Il existe un écart majeur (« Écart de propriété des données ») entre le droit et la pratique. Sur le plan légal, le <strong>cadre réglementaire</strong> stipule clairement que les données cliniques appartiennent aux patients. Cependant, dans la réalité, les chercheurs accèdent presque systématiquement à ces données via les médecins et les hôpitaux.</p>
+<p>Ce détournement de la voie directe (patient → chercheur) est justifié par deux facteurs principaux :</p>
+<ul>
+<li><strong>Contraintes techniques et pratiques :</strong> L&#x27;accès informatique aux données nécessite obligatoirement l&#x27;accord des hôpitaux et des médecins.</li>
+<li><strong>Légitimité perçue :</strong> Les médecins considèrent souvent les données comme les leurs car ils effectuent le travail concret de collecte, de regroupement et de nettoyage (curation) des bases de données.</li>
+</ul>
+<h5>Application et lacunes des règles éthiques</h5>
+<p>L&#x27;application des règles institutionnelles concernant la manipulation des données est inégale et a évolué avec le temps. Auparavant, un manque de formation spécifique et de prévention entraînait des erreurs (par exemple, le partage de données avec des tiers sans autorisation).</p>
+<p>Aujourd&#x27;hui, l&#x27;institution a renforcé l&#x27;application des normes :</p>
+<ul>
+<li><strong>Obligations formelles :</strong> Les doctorants doivent désormais suivre une formation à l&#x27;éthique pour pouvoir soutenir leur thèse.</li>
+<li><strong>Surveillance accrue :</strong> Le chercheur joue un rôle de mentor pour encadrer les étudiants et post-doctorants sur l&#x27;anonymisation et la protection des données, afin d&#x27;éviter des partages accidentels.</li>
+</ul>
+<h5>Conviction personnelle et anticipation</h5>
+<p>Au-delà des obligations, on observe des démarches impulsées par des convictions personnelles, notamment chez certains chercheurs (comme la « Personne D ») :</p>
+<ul>
+<li><strong>Réflexion éthique proactive :</strong> Certains chercheurs vont au-delà de la simple conformité en questionnant la nécessité même de collecter des données réelles ou en s&#x27;interrogeant sur l&#x27;utilité réelle de l&#x27;IA et des calculs intensifs.</li>
+<li><strong>Engagement environnemental :</strong> La transition écologique semble être portée par une volonté d&#x27;amélioration continue. Bien que le Laboratoire 1 ait un impact carbone relativement faible, l&#x27;équipe travaille activement à réduire l&#x27;empreinte énergétique liée au stockage des données et à l&#x27;utilisation des clusters de GPU, anticipant ainsi des normes de durabilité plus strictes.</li>
+</ul>
+<p>En résumé, si les règles de propriété sont souvent détournées pour des raisons de faisabilité technique, les règles de sécurité et d&#x27;éthique sont désormais plus rigoureusement appliquées, tandis que les enjeux environnementaux font l&#x27;objet d&#x27;une appropriation personnelle et proactive.</p></div></div></details>
+      </section>
+      <section class="question" id="q5">
+        <h3><span>q5</span> Le terrain remonte-t-il vers le discours institutionnel (une activite influence un document) ?</h3>
+        <p class="note">Les trois citent le même cas : le rapport de la promotion de cadres remis à la direction. A ajoute la remontée des besoins cliniques vers les outils. B ajoute un troisième canal : les erreurs de terrain qui ont conduit à l&#x27;obligation de formation. C suit un seul cas, mais jusqu&#x27;à sa mise en œuvre (cellule, unité pilote), sous forme de chaîne.</p>
+        <details><summary>Lire les trois réponses</summary><div class="answers"><div class='answer rA'><p class='tag'>A · v1.4 <span>passage du 2026-12-16 à 16:59 UTC</span></p><p>Oui, les données indiquent que le terrain, à travers des activités de collecte d&#x27;expertises et des collaborations de chercheurs, influence directement le discours institutionnel, notamment via la production de documents stratégiques.</p>
+<h5>L&#x27;influence des expertises sur le rapport stratégique de l&#x27;INSERM</h5>
+<p>L&#x27;exemple le plus probant est la création du document intitulé <strong>&quot;Transition Écologique et Recherche en Santé : Positionner l&#x27;INSERM comme un Acteur Majeur&quot;</strong>. Ce rapport n&#x27;est pas une simple directive descendante, mais le résultat d&#x27;une démarche ascendante :</p>
+<ul>
+<li><strong>Collecte d&#x27;expertises :</strong> Le document est issu d&#x27;un travail de réflexion mené par une &quot;Promotion de Cadres à l&#x27;INSERM&quot;. Cette activité a consisté à réaliser des interviews pour collecter des avis et des recommandations auprès de divers acteurs.</li>
+<li><strong>Contribution des chercheurs :</strong> La <strong>Personne D</strong>, chercheur à l&#x27;INSERM, a directement collaboré à la réalisation de ce dossier. Son expérience de terrain et celle d&#x27;autres acteurs ont ainsi nourri le contenu du rapport.</li>
+<li><strong>Objectif institutionnel :</strong> L&#x27;aboutissement de cette activité de terrain était de proposer des actions concrètes et des démarches à la <strong>Direction de l&#x27;INSERM</strong> pour que l&#x27;institut puisse se positionner comme un acteur majeur de la transition écologique.</li>
+</ul>
+<h5>L&#x27;articulation entre besoins cliniques et développement d&#x27;outils</h5>
+<p>Au-delà des documents stratégiques, on observe que le &quot;terrain clinique&quot; oriente la recherche technique au sein de l&#x27;INSERM. Contrairement à d&#x27;autres instituts comme le CNRS ou l&#x27;INRIA, qui pourraient privilégier une approche de recherche fondamentale pour ensuite chercher des applications, l&#x27;INSERM adopte une démarche inversée :</p>
+<ul>
+<li><strong>Identification des besoins :</strong> Les chercheurs sollicitent les cliniciens pour identifier les limites des outils industriels et les besoins réels de leur pratique quotidienne.</li>
+<li><strong>Développement ciblé :</strong> Cette remontée d&#x27;informations du terrain guide ensuite la recherche de solutions dans la littérature scientifique et le développement d&#x27;outils de segmentation d&#x27;images spécifiques.</li>
+</ul>
+<p>En résumé, le discours institutionnel et les orientations de recherche de l&#x27;INSERM sont activement alimentés par des activités de terrain, qu&#x27;il s&#x27;agisse de consultations formelles pour des rapports de transition écologique ou de collaborations étroites avec les praticiens de santé.</p></div><div class='answer rB'><p class='tag'>B · v1.5 <span>passage du 2026-12-16 à 18:48 UTC</span></p><p>L&#x27;analyse des données fournies montre qu&#x27;il existe effectivement un processus où les activités de terrain et les réflexions d&#x27;acteurs opérationnels remontent vers le discours institutionnel, notamment à travers la production de documents stratégiques.</p>
+<h5>L&#x27;influence des cadres sur la stratégie de transition écologique</h5>
+<p>L&#x27;exemple le plus probant est celui de la transition écologique au sein de l&#x27;INSERM. Un groupe spécifique, la <strong>« Promotion de cadres à l&#x27;INSERM »</strong>, a mené un travail de terrain consistant en une phase de réflexion et la réalisation d&#x27;interviews auprès de divers acteurs, tant internes qu&#x27;externes à l&#x27;institut.</p>
+<p>L&#x27;objectif de cette activité était de collecter des expertises, des avis et des recommandations pour pallier le retard de l&#x27;INSERM par rapport à d&#x27;autres instituts (comme l&#x27;INRAE). Ce travail a directement abouti à la rédaction du <strong>« Rapport sur la transition écologique »</strong>, document formel remis à la direction de l&#x27;institut pour proposer des actions concrètes. Ce rapport a ainsi influencé le positionnement institutionnel de l&#x27;INSERM, visant à faire de l&#x27;institut un acteur majeur de la transition écologique.</p>
+<h5>De la pratique clinique à la démarche institutionnelle</h5>
+<p>On observe également une influence du terrain clinique sur la méthodologie de recherche adoptée par l&#x27;institution. L&#x27;INSERM a mis en œuvre une <strong>« Démarche Partenariale Clinique »</strong> (ou « Approche par le Besoin Clinique »).</p>
+<p>Plutôt que de suivre un modèle de recherche fondamentale (comme cela pourrait être le cas au CNRS ou à l&#x27;INRIA), cette approche institutionnelle consiste à partir des blocages et des besoins quotidiens exprimés par les cliniciens sur le terrain pour orienter l&#x27;innovation technique. Ici, le discours institutionnel ne dicte pas la recherche, mais s&#x27;adapte aux réalités et aux besoins opérationnels des professionnels de santé.</p>
+<h5>Remontées sur la gestion des données et l&#x27;éthique</h5>
+<p>Enfin, les pratiques et les erreurs constatées sur le terrain ont conduit à un renforcement des cadres institutionnels. Le retour d&#x27;expérience des chercheurs sur les risques de partage accidentel de données patients et les lacunes de formation initiale ont poussé l&#x27;INSERM, ainsi que les laboratoires locaux, à entreprendre des démarches pour améliorer les pratiques de manipulation, de sauvegarde et de protection des données cliniques. Cette prise de conscience opérationnelle a transformé la gestion des données en une priorité institutionnelle et éthique, incluant désormais des obligations de formation pour les doctorants.</p></div><div class='answer rC'><p class='tag'>C · v1.6 <span>passage du 2026-12-16 à 19:05 UTC</span></p><p>L&#x27;analyse des données fournies permet d&#x27;identifier un mécanisme où les pratiques de terrain et les expertises d&#x27;acteurs influencent directement la production de documents et de recommandations institutionnelles, notamment au sein de l&#x27;INSERM.</p>
+<h5>Influence des expertises de terrain sur les recommandations institutionnelles</h5>
+<p>L&#x27;exemple le plus probant de cette remontée du terrain vers le discours institutionnel se trouve dans le processus de création du dossier intitulé <strong>&quot;Transition écologique et recherche en santé : positionner l&#x27;INSERM comme un acteur majeur&quot;</strong>.</p>
+<p>Ce document n&#x27;est pas le fruit d&#x27;une directive descendante, mais résulte d&#x27;un travail de <strong>promotion de cadres à l&#x27;INSERM</strong>. Pour élaborer ce dossier, une méthodologie basée sur le terrain a été appliquée : une <strong>&quot;collecte d&#x27;expertises et recommandations&quot;</strong> a été mise en place, consistant à interviewer un certain nombre d&#x27;acteurs, tant internes qu&#x27;externes à l&#x27;institut. Ces entretiens et avis d&#x27;experts ont permis de formuler les <strong>&quot;recommandations du rapport&quot;</strong>, qui ont ensuite été soumises à la <strong>Direction de l&#x27;INSERM</strong> pour proposer des actions et des démarches concrètes.</p>
+<h5>De la recommandation à l&#x27;application institutionnelle</h5>
+<p>Cette influence ne s&#x27;arrête pas à la rédaction d&#x27;un document ; elle se traduit par une mise en œuvre opérationnelle. Les données indiquent que la <strong>Cellule Transition Écologique et Risques Sociaux et Environnementaux</strong> implémente actuellement les recommandations issues de cette démarche.</p>
+<p>L&#x27;impact se manifeste concrètement au niveau des unités de recherche :</p>
+<ul>
+<li><strong>Sélection d&#x27;unités pilotes :</strong> Le <strong>Laboratoire 1</strong> a été sélectionné comme unité pilote pour mettre en place des actions de transition écologique et programmer des démarches au sein de l&#x27;unité.</li>
+<li><strong>Actions concrètes :</strong> Cela inclut l&#x27;accompagnement pour réaliser des bilans carbone et la priorisation d&#x27;actions RSE (Responsabilité Sociétale des Entreprises).</li>
+</ul>
+<h5>Synthèse du flux d&#x27;influence</h5>
+<p>On peut donc schématiser ce flux comme suit :</p>
+<p>Interviews d&#x27;acteurs (Terrain) → Collecte d&#x27;expertises → Rapport de promotion des cadres → Direction de l&#x27;INSERM → Mise en œuvre par la Cellule Transition Écologique.</p>
+<p>En conclusion, les données confirment que le terrain remonte bien vers le discours institutionnel, transformant des constats et des expertises de praticiens en normes et stratégies directives pour l&#x27;ensemble de l&#x27;organisation.</p></div></div></details>
+      </section>
+
+<h2>Dans l'outil</h2>
+<div class="grid">
+  <figure><img src="captures/test-comparatif-ecarts.jpg" alt="Test comparatif des lectures C et B : tableau des écarts, entités nommées par les deux lectures et classées différemment, schémas côte à côte." loading="lazy"><figcaption>Test comparatif C / B : les mêmes entités du texte, classées autrement (une formation à l'éthique est une Norme pour l'une, un Point de passage pour l'autre).</figcaption></figure>
+  <figure><img src="captures/test-comparatif-q4.jpg" alt="Graphes extraits par les lectures C et B, et leurs deux réponses à la question 4 côte à côte." loading="lazy"><figcaption>Les deux graphes extraits et les deux réponses à q4, côte à côte.</figcaption></figure>
+</div>
+
+<h2 id="limites">Limites</h2>
+<ul class="limits">
+  <li><strong>Un seul extrait.</strong> Trois passages d'un entretien sur les quatre disponibles ; rien ne dit que les écarts tiennent sur le reste du corpus.</li>
+  <li><strong>Peu de passages.</strong> Le modèle ne rend jamais deux fois la même extraction. Les notes de lecture portent sur le dernier passage de chaque lecture ; seule la répétition des relations hors cadre de C a été vérifiée sur tous ses passages.</li>
+  <li><strong>Pas de réponse de référence.</strong> Aucune réponse attendue n'a été rédigée : la comparaison est qualitative, sans score.</li>
+  <li><strong>Notes de lecture.</strong> Elles sont une interprétation, rédigée avec l'aide d'un assistant IA, et se discutent comme le reste.</li>
+  <li><strong>Deux lectures de circonstance.</strong> B et C ont été construites pour cet exercice, sans propriétés ni exemples ; A est le travail de l'équipe sur plusieurs séances.</li>
+</ul>
+<footer>Page générée par <code>site/debat/build.py</code> à partir de l'API publique de SemanticRAG. Les réponses sont reproduites telles que le modèle les a produites.</footer>
+</main></body></html>
