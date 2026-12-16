@@ -182,6 +182,9 @@ export default function OntologyEditor({
   // Test comparatif : la version confrontee a celle ouverte ('' = test simple). En mode
   // comparatif (pairMode), l'emplacement « precedent » porte l'autre version, pas l'essai d'avant.
   const [compareTo, setCompareTo] = useState('')
+  // Deux temps sur la page : construire une ontologie, puis la confronter a une autre.
+  // On masque (sans demonter) pour garder le canevas, les resultats et les saisies en cours.
+  const [mode, setMode] = useState<'construire' | 'evaluer'>('construire')
   const [pairMode, setPairMode] = useState(false)
   const [testStep, setTestStep] = useState('')
   // Par defaut, on confronte une version a celle dont elle derive.
@@ -279,6 +282,8 @@ export default function OntologyEditor({
   const pill = 'rounded-sm px-1.5 py-0.5 text-[11px] font-medium tracking-wide'
   const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-white px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
   // Cartes "papier" et titres en serif : la page se lit comme un cahier d'analyse.
+  const B = mode === 'construire' ? '' : 'hidden'
+  const E = mode === 'evaluer' ? '' : 'hidden'
   const card = 'border border-stone-300 bg-[#fffdf8] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
   const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
@@ -801,8 +806,19 @@ export default function OntologyEditor({
 
   // --- interface ----------------------------------------------------------
   return (
+    <div>
+    <nav className="mb-5 flex gap-8 border-b border-stone-300" aria-label="Temps de travail">
+      {([['construire', 'I', 'Construire', 'classes, relations, versions'],
+         ['evaluer', 'II', 'Évaluer et comparer', 'deux lectures du même extrait, mêmes questions']] as const).map(([m, n, t, sub]) => (
+        <button key={m} type="button" onClick={() => setMode(m)} aria-current={mode === m ? 'page' : undefined}
+          className={`-mb-px border-b-2 pb-2 text-left ${mode === m ? 'border-stone-900 text-stone-900' : 'border-transparent text-stone-400 hover:text-stone-700'}`}>
+          <span className="font-srag text-2xl font-medium"><span className="mr-2 italic">{n}.</span>{t}</span>
+          <span className="block text-xs">{sub}</span>
+        </button>
+      ))}
+    </nav>
     <div className="flex flex-col gap-4 lg:flex-row">
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <div className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-stone-300 pb-3">
           <h2 className="font-srag text-4xl font-medium leading-none text-stone-900">v{onto.version}</h2>
           <span className={`${pill} mb-0.5 ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
@@ -817,15 +833,15 @@ export default function OntologyEditor({
 
           <div className="ml-auto flex flex-wrap gap-2 text-sm" data-tour="edition">
             <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
-            <button onClick={addClass} disabled={readOnly} className={action}>+ Classe</button>
-            <button onClick={() => setLinkFrom(selected)} disabled={readOnly || !selected} className={action}>
+            <button onClick={addClass} disabled={readOnly} className={`${action} ${B}`}>+ Classe</button>
+            <button onClick={() => setLinkFrom(selected)} disabled={readOnly || !selected} className={`${action} ${B}`}>
               {linkFrom ? 'Choisir la cible…' : '+ Relation'}
             </button>
-            <button onClick={derive} className={action}>Dériver v{onto.version} →</button>
+            <button onClick={derive} className={`${action} ${B}`}>Dériver v{onto.version} →</button>
           </div>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-center gap-2 border border-stone-300 bg-[#fffdf8] px-3 py-2 text-sm">
+        <div className={`mb-3 flex flex-wrap items-center gap-2 border border-stone-300 bg-[#fffdf8] px-3 py-2 text-sm ${B}`}>
           <span className="font-srag text-base italic text-stone-600">Enregistrer sous</span>
           <input className="w-full rounded-sm border border-stone-300 bg-white px-2 py-1 sm:w-32" placeholder="votre nom"
             value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (mémorisé sur ce poste)" />
@@ -885,7 +901,7 @@ export default function OntologyEditor({
           </div>
         </div>
 
-        <div className="relative" data-tour="schema">
+        <div className={`relative ${B}`} data-tour="schema">
           <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             className={`w-full border border-stone-300 bg-[#fffdf8] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
           <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm">
@@ -911,6 +927,13 @@ export default function OntologyEditor({
           <p className="mt-1 text-xs text-stone-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
         </div>
 
+        <div className={E}>
+        {!testResult && (
+          <p className="border border-dashed border-stone-300 p-6 font-srag text-lg italic text-stone-500">
+            {testing ? 'Extraction en cours : les deux lectures s’afficheront ici, côte à côte.'
+              : 'À droite, choisissez un extrait et la version à confronter à celle-ci, puis lancez le test. Les deux lectures s’afficheront ici, côte à côte.'}
+          </p>
+        )}
         {pairMode && testResult && testOntology && (
           <TestComparison
             a={{ label: `v${testOntology.version}`, ontology: testOntology, result: testResult }}
@@ -981,8 +1004,10 @@ export default function OntologyEditor({
           </p>
         )}
 
+        </div>
+
         {!!issues.length && (
-          <ul className="mt-3 space-y-1 text-sm">
+          <ul className={`mt-3 space-y-1 text-sm ${B}`}>
             {issues.map((i, k) => (
               <li key={k} className={i.severity === 'erreur' ? 'text-red-700' : 'text-amber-700'}>
                 {i.severity === 'erreur' ? '✕' : '!'} {i.message}
@@ -993,7 +1018,7 @@ export default function OntologyEditor({
       </div>
 
       <aside className="w-full space-y-4 lg:w-96">
-        <section ref={versionsRef} data-tour="versions" className={card}>
+        <section ref={versionsRef} data-tour="versions" className={`${card} ${B}`}>
           <h3 className={heading}>Versions</h3>
           <p className="mb-3 text-xs text-stone-500">
             Une version regroupe ses enregistrements successifs. Ouvrez une version pour l&apos;afficher,
@@ -1093,7 +1118,7 @@ export default function OntologyEditor({
           )}
         </section>
 
-        {selectedClass && (
+        {mode === 'construire' && selectedClass && (
           <section className={card}>
             <h3 className={heading}>Classe</h3>
             <input
@@ -1173,7 +1198,7 @@ export default function OntologyEditor({
           </section>
         )}
 
-        {selectedRel && (
+        {mode === 'construire' && selectedRel && (
           <section className={card}>
             <h3 className={heading}>Relation</h3>
             <input
@@ -1252,8 +1277,15 @@ export default function OntologyEditor({
           </section>
         )}
 
-        <section ref={testRef} data-tour="test" className={card}>
+        <section ref={testRef} data-tour="test" className={`${card} ${E}`}>
           <h3 className={heading}>Tester sur un extrait</h3>
+          <label className="mb-2 flex items-center gap-2 text-xs">
+            <span className="font-srag text-base italic text-stone-600">Lecture A</span>
+            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" value={onto.version}
+              onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
+              {versionList.map((v) => <option key={v.version} value={v.version}>v{v.version} ({v.status === 'stable' ? 'stabilisée' : 'brouillon'})</option>)}
+            </select>
+          </label>
           <p className="mb-2 text-xs text-stone-500">
             Envoie l&apos;ontologie affichee (meme non enregistree) au modele sur un passage
             reel du corpus, et montre ce qu&apos;il en extrait. Rien n&apos;est ecrit en base.
@@ -1271,7 +1303,7 @@ export default function OntologyEditor({
           </div>
           <p className="mb-2 text-[11px] text-stone-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
           <label className="mb-2 flex items-center gap-2 text-xs">
-            <span className="font-srag text-base italic text-stone-600">Comparer à</span>
+            <span className="font-srag text-base italic text-stone-600">Lecture B</span>
             <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" value={compareTo}
               onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
               <option value="">aucune (test simple)</option>
@@ -1387,7 +1419,7 @@ export default function OntologyEditor({
           )}
         </section>
 
-        <section ref={evalRef} data-tour="evaluations" className={card}>
+        <section ref={evalRef} data-tour="evaluations" className={`${card} ${E}`}>
           <h3 className={heading}>Evaluation de la v{onto.version}</h3>
           <p className="mb-2 text-xs text-stone-500">
             Plusieurs passages sur le meme extrait, agreges par revision : seul un ecart qui se repete est
@@ -1469,7 +1501,7 @@ export default function OntologyEditor({
           )}
         </section>
 
-        <section ref={questionsRef} className={card}>
+        <section ref={questionsRef} className={`${card} ${E}`}>
           <h3 className={heading}>Questions de recherche</h3>
           <p className="mb-2 text-xs text-stone-500">
             Jeu de test partage par toutes les versions. Cochez les questions a poser au GraphRAG : elles seront
@@ -1535,6 +1567,7 @@ export default function OntologyEditor({
           {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
         </section>
       </aside>
+    </div>
     </div>
   )
 }
