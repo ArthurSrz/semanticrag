@@ -30,6 +30,7 @@ const ONTOLOGY_TOUR: TourStep[] = [
   { target: 'versions', title: 'Les versions', text: 'Toutes les versions et leurs enregistrements successifs : ouvrez-en une pour la consulter ou la restaurer.' },
 ]
 import OntologyMini from './OntologyMini'
+import TestComparison from './TestComparison'
 import {
   Ontology,
   OntologyClass,
@@ -56,7 +57,7 @@ interface SimLink {
   rank: number
 }
 
-interface QuestionScore {
+export interface QuestionScore {
   id: string
   reponse?: string
   erreur?: string
@@ -68,7 +69,7 @@ interface QuestionScore {
   verbatims_dans_passage?: number
   verbatims_dans_reponse?: number
 }
-interface QuestionsBlock {
+export interface QuestionsBlock {
   dataset_revision: string
   index: string
   modele: string
@@ -82,7 +83,7 @@ interface QuestionAggregate {
   verbatims_passage_moy: number; verbatims_reponse_moy: number; kgCO2eq_moy: number
 }
 
-interface TestResult {
+export interface TestResult {
   questions?: QuestionsBlock | null
   document: string
   chunks_utilises: number
@@ -178,6 +179,13 @@ export default function OntologyEditor({
   const [testOntology, setTestOntology] = useState<Ontology | null>(null)
   const [previousOntology, setPreviousOntology] = useState<Ontology | null>(null)
   const [testError, setTestError] = useState<string | null>(null)
+  // Test comparatif : la version confrontee a celle ouverte ('' = test simple). En mode
+  // comparatif (pairMode), l'emplacement « precedent » porte l'autre version, pas l'essai d'avant.
+  const [compareTo, setCompareTo] = useState('')
+  const [pairMode, setPairMode] = useState(false)
+  const [testStep, setTestStep] = useState('')
+  // Par defaut, on confronte une version a celle dont elle derive.
+  useEffect(() => { setCompareTo(onto.parent ?? '') }, [onto.version, onto.parent])
 
   // Versionnage collaboratif : auteur memorise sur le poste, message par
   // enregistrement, historique des revisions et evaluations de la version.
@@ -425,22 +433,44 @@ export default function OntologyEditor({
 
   // --- test sur un extrait ------------------------------------------------
   // `hints` : corrections saisies sous le graphe extrait, renvoyées au modèle pour le même extrait
+  const callTest = async (ontology: Ontology, hints?: string): Promise<TestResult> => {
+    const res = await fetch('/api/ontology/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ontology, document: sampleSlug, max_chunks: maxChunks, questions: selectedQ.length ? selectedQ : undefined, hints: hints || undefined }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+    return data
+  }
+  const forgetPrevious = () => { setPreviousResult(null); setPreviousOntology(null); setPreviousLabel(''); setPairMode(false) }
+
   const runTest = async (hints?: string) => {
     if (!sampleSlug) return
+    // Des corrections portent sur l'extraction de la version ouverte : elles ne relancent qu'elle.
+    const versus = hints ? '' : compareTo
     setTesting(true)
     setTestError(null)
     setTestResult(null)
     try {
+      if (versus) {
+        const other = local[versus]?.draft ?? await onLoadVersion(versus)
+        setPreviousResult(null); setPreviousOntology(null)
+        setPreviousLabel(`v${other.version}`); setPairMode(true)
+        // L'une apres l'autre, jamais en parallele : quota Albert.
+        setTestStep(`1/2, v${onto.version}`)
+        setTestResult(await callTest(onto)); setTestOntology(structuredClone(onto))
+        setTestStep(`2/2, v${other.version}`)
+        // Si celle-ci echoue, la premiere reste affichee.
+        setPreviousResult(await callTest(other)); setPreviousOntology(other)
+        return
+      }
+      setTestStep('')
       // On envoie l'ontologie telle qu'elle est a l'ecran, enregistree ou non :
       // c'est precisement l'interet, juger un brouillon avant de le figer.
-      const res = await fetch('/api/ontology/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, questions: selectedQ.length ? selectedQ : undefined, hints: hints || undefined }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
-      if (testResult) {
+      const data = await callTest(onto, hints)
+      if (pairMode && !hints) forgetPrevious()
+      else if (testResult && !pairMode) {
         setPreviousResult(testResult)
         setPreviousOntology(testOntology)
         setPreviousLabel(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))
@@ -881,7 +911,16 @@ export default function OntologyEditor({
           <p className="mt-1 text-xs text-stone-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
         </div>
 
-        {testResult && previousResult && previousOntology && (
+        {pairMode && testResult && testOntology && (
+          <TestComparison
+            a={{ label: `v${testOntology.version}`, ontology: testOntology, result: testResult }}
+            b={previousResult && previousOntology ? { label: previousLabel, ontology: previousOntology, result: previousResult } : null}
+            pending={testing ? `${previousLabel} : extraction en cours…` : `${previousLabel} : extraction échouée`}
+            questions={questions}
+            onClose={forgetPrevious}
+          />
+        )}
+        {!pairMode && testResult && previousResult && previousOntology && (
           <div className="grid gap-3 lg:grid-cols-2">
             <OntologyMini ontology={previousOntology} title={`Avant (${previousLabel}) — ontologie appliquee`} />
             <ExtractionPreview
@@ -895,7 +934,7 @@ export default function OntologyEditor({
             />
           </div>
         )}
-        {testResult && testOntology && (
+        {!pairMode && testResult && testOntology && (
           <div className="grid gap-3 lg:grid-cols-2">
             <OntologyMini ontology={testOntology}
               title={previousResult ? `Apres (v${testOntology.version}) — ontologie appliquee` : `Ontologie appliquee (v${testOntology.version})`} />
@@ -925,7 +964,7 @@ export default function OntologyEditor({
             }}
           />
         )}
-        {testResult && previousResult && (
+        {!pairMode && testResult && previousResult && (
           <p className="mt-2 text-xs text-stone-600">
             <span className="font-semibold">Delta : </span>
             entites {previousResult.resultat.entities.length} → {testResult.resultat.entities.length},{' '}
@@ -936,7 +975,7 @@ export default function OntologyEditor({
               Le modele ne rend jamais deux fois exactement la meme extraction : seul un ecart qui persiste
               d&apos;un passage a l&apos;autre est imputable a l&apos;ontologie.
             </span>
-            <button className="ml-2 underline" onClick={() => { setPreviousResult(null); setPreviousOntology(null); setPreviousLabel('') }}>
+            <button className="ml-2 underline" onClick={forgetPrevious}>
               oublier le precedent
             </button>
           </p>
@@ -1231,10 +1270,25 @@ export default function OntologyEditor({
             </select>
           </div>
           <p className="mb-2 text-[11px] text-stone-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
+          <label className="mb-2 flex items-center gap-2 text-xs">
+            <span className="font-srag text-base italic text-stone-600">Comparer à</span>
+            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" value={compareTo}
+              onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
+              <option value="">aucune (test simple)</option>
+              {versionList.filter((v) => v.version !== onto.version).map((v) => (
+                <option key={v.version} value={v.version}>v{v.version}{v.version === onto.parent ? ' (parente)' : ''}</option>
+              ))}
+            </select>
+          </label>
           <button onClick={() => runTest()} disabled={testing || !sampleSlug || !!errors.length}
             className="w-full rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
-            {testing ? 'Extraction en cours… (30 s a 2 min)' : 'Lancer le test'}
+            {testing ? `Extraction ${testStep || 'en cours'}… (30 s à 2 min chacune)` : compareTo ? `Comparer v${onto.version} et v${compareTo}` : 'Lancer le test'}
           </button>
+          {compareTo && !testing && (
+            <p className="mt-1 text-[11px] text-stone-500">
+              2 extractions à la suite, {selectedQ.length ? `${selectedQ.length} question(s) posée(s) à chacune : 5 à 10 min` : '2 à 4 min'}.
+            </p>
+          )}
           {testError && <p className="mt-2 text-xs text-red-700">{testError}</p>}
 
           {testResult && (
@@ -1244,7 +1298,7 @@ export default function OntologyEditor({
                 {testResult.modele}, {testResult.duree_s} s
                 {testResult.carbone.kgCO2eq != null && <>, {(testResult.carbone.kgCO2eq * 1000).toFixed(2)} g CO₂eq</>}
               </p>
-              {testResult.questions && (
+              {testResult.questions && !pairMode && (
                 <div className="space-y-2 rounded border border-stone-200 bg-stone-50 p-2">
                   <p className="text-stone-600">
                     <span className="font-semibold">GraphRAG sur l&apos;extrait</span> — index {testResult.questions.duree_s} s,{' '}

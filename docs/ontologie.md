@@ -45,6 +45,9 @@ les écarts restants sont des **violations de domaine**, par exemple un Acteur q
 - Barre du haut : auteur (mémorisé dans le navigateur), message, Enregistrer, Stabiliser, Dériver.
 - « Tester sur un extrait » : document + nombre de chunks ; résultat en graphe (`ExtractionPreview.tsx`),
   comparaison avant/après avec le schéma appliqué (`OntologyMini.tsx`).
+- Test comparatif (`TestComparison.tsx`) : « Comparer à » (par défaut la version parente) lance deux extractions
+  à la suite sur le même extrait et les mêmes questions, et les affiche côte à côte : écarts, entités nommées
+  par les deux lectures avec la classe que chacune leur donne, réponses par question. « aucune » garde le test simple.
 - « Évaluation » : préalables affichés (révision enregistrée, extrait choisi, questions cochées),
   estimation de durée et de requêtes, progression par passage, tables d'agrégat.
 - Bandeau au-dessus du canevas : version affichée, et s'il s'agit du dernier enregistrement, d'un ancien
