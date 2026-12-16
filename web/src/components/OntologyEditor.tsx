@@ -143,13 +143,20 @@ export default function OntologyEditor({
   const testRef = useRef<HTMLElement | null>(null)
   const evalRef = useRef<HTMLElement | null>(null)
   const questionsRef = useRef<HTMLElement | null>(null)
-  const versionsRef = useRef<HTMLElement | null>(null)
   const scrollTo = (r: React.RefObject<HTMLElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const simRef = useRef<d3.Simulation<SimClass, undefined> | null>(null)
   // Le graphe est redessiné à chaque sélection : le cadrage est conservé d'un dessin à l'autre.
   const zoomTransformRef = useRef<d3.ZoomTransform | null>(null)
   const fitRef = useRef<() => void>(() => {})
   const [hideOrphans, setHideOrphans] = useState(false)
+  // Tiroir gauche (versions, puis reglages) et menu d'export : fermes par defaut, Echap les referme.
+  const [leftOpen, setLeftOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setLeftOpen(false); setExportOpen(false) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // Theme : sombre par defaut, comme l'explorateur. Le choix est lu apres l'hydratation
   // (localStorage n'existe pas au rendu serveur), d'ou un bref passage par le sombre.
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
@@ -314,9 +321,12 @@ export default function OntologyEditor({
   const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
   const B = mode === 'construire' ? '' : 'hidden'
   const E = mode === 'evaluer' ? '' : 'hidden'
-  // Fenetre d'edition d'une classe ou d'une relation : dans l'espace du schema, a droite.
-  const editWin = 'absolute right-2 top-12 z-10 max-h-[calc(100%-5.5rem)] w-[min(23rem,calc(100%-1rem))] overflow-y-auto '
-    + 'border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 shadow-xl'
+  // Tiroir droit : edition de la classe ou de la relation selectionnee, par-dessus le schema
+  // (il ne le pousse pas : le schema ne doit pas bouger sous le curseur quand on clique une classe).
+  const editWin = 'absolute inset-y-0 right-0 z-20 w-[min(24rem,100%)] overflow-y-auto border-l border-stone-300 bg-[var(--card)] p-4 shadow-xl'
+  // Boutons de la barre flottante du schema.
+  const float = 'flex h-8 items-center gap-1.5 rounded-md border px-2.5 shadow-sm disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500'
+  const floatIdle = 'border-stone-300 bg-[var(--card)] hover:border-stone-500'
   const editHead = 'mb-3 flex items-center gap-2 border-b border-stone-200 pb-2'
   const editLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500'
   const card = 'border border-stone-300 bg-[var(--card)] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
@@ -1053,40 +1063,178 @@ export default function OntologyEditor({
         )}
       </div>
     )}
-
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">
-    <div className="flex flex-col gap-4 lg:flex-row">
-      <div className="min-w-0 flex-1">
-
-        <div className={`relative ${B}`} data-tour="schema">
-          <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-            className={`w-full border border-stone-300 bg-[var(--card)] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
-          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-[var(--field)] px-2 py-1 text-xs text-stone-700 shadow-sm">
-            <label className="flex items-center gap-1">
-              <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
-              Masquer les classes sans relation
-            </label>
-            <button type="button" className="rounded border border-stone-300 px-2 py-0.5 hover:bg-stone-100" onClick={() => fitRef.current()}>
-              Recentrer
-            </button>
-            <span className="text-stone-400">Exporter :</span>
-            {(['svg', 'png', 'json'] as const).map((fmt) => (
-              <button key={fmt} type="button" className="rounded border border-stone-300 px-2 py-0.5 uppercase hover:bg-stone-100"
-                onClick={() => {
-                  const name = `ontologie-v${onto.version}-${stamp()}.${fmt}`
-                  if (fmt === 'json') downloadText(JSON.stringify(onto, null, 2), name, 'application/json')
-                  else if (svgRef.current) (fmt === 'svg' ? downloadSvg : downloadSvgAsPng)(svgRef.current, name)
-                }}>
-                {fmt}
-              </button>
-            ))}
+    <div className="relative flex min-h-0 flex-1">
+      {/* Tiroir gauche, replie par defaut : un bouton sur le bord l'ouvre. */}
+      <button type="button" onClick={() => setLeftOpen((o) => !o)} aria-expanded={leftOpen} aria-controls="tiroir-gauche" data-tour="versions"
+        className={`w-8 shrink-0 border-r border-stone-300 text-xs tracking-wide hover:bg-stone-100 hover:text-stone-900 ${leftOpen ? 'bg-stone-100 text-stone-900' : 'text-stone-600'} ${B}`}>
+        <span className="rotate-180 [writing-mode:vertical-rl]">Versions</span>
+      </button>
+      <aside id="tiroir-gauche" aria-label="Versions"
+        className={`${leftOpen ? B : 'hidden'} absolute inset-y-0 left-8 z-20 w-[min(23rem,calc(100%-2rem))] shrink-0 overflow-y-auto border-r border-stone-300 bg-[var(--card)] p-4 shadow-xl lg:static lg:shadow-none`}>
+        <section className={B}>
+          <div className={editHead}>
+            <h3 className="text-base font-semibold">Versions</h3>
+            <button type="button" onClick={() => setLeftOpen(false)} aria-label="Fermer le tiroir" className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900">✕</button>
           </div>
-          {/* Fenetre d'edition de la classe ou de la relation selectionnee, dans le canevas. */}
+          <ul className="space-y-2 text-xs">
+            {versionList.map((v) => {
+              const open = v.version === onto.version
+              return (
+                <li key={v.version} aria-current={open ? 'true' : undefined}
+                  className={`border-l-4 border-y border-r ${open ? 'border-l-stone-900 border-y-stone-300 border-r-stone-300 bg-[var(--field)]' : 'border-l-transparent border-y-stone-200 border-r-stone-200'}`}>
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
+                    <span className="text-sm font-semibold">{titleOf(v.version)}</span>
+                    <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {v.status === 'stable' ? 'stabilisée' : 'brouillon'}
+                    </span>
+                    {v.version === latestVersion && <span className={`${pill} bg-stone-100 text-stone-600`}>dernière</span>}
+                    {v.parent && <span className="italic text-stone-500">de v{v.parent}</span>}
+                    <span className="ml-auto flex gap-1.5">
+                      {open ? <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>ouverte</span> : (
+                        <>
+                          <button type="button" className={action} disabled={!!loadingVersion} onClick={() => compare(v.version)}>comparer</button>
+                          <button type="button" className={`${action} border-stone-900 font-medium`} disabled={!!loadingVersion}
+                            onClick={() => openVersion(v.version)}>{loadingVersion === v.version ? '…' : 'ouvrir'}</button>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <h4 className={`mt-4 ${editLabel}`}>Enregistrements de {titleOf(onto.version)}</h4>
+          <div className="text-xs border-t border-stone-200 px-2 py-2">
+            {historyLoading && !history.length && <p className="text-stone-500">Chargement des enregistrements…</p>}
+            {!historyLoading && !history.length && <p className="text-stone-500">Aucun enregistrement.</p>}
+            <ol className="ml-1.5 space-y-3 border-l border-stone-200">
+              {history.map((h, i) => {
+                const shown = h.revision === shownRevision
+                return (
+                  <li key={h.revision} className="relative pl-4">
+                    <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-stone-900 bg-stone-900' : 'border-stone-400 bg-[var(--field)]'}`} />
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-medium">{h.author || 'anonyme'}</span>
+                      <span className="text-stone-500">{when(h.saved_at)}</span>
+                      {i === 0 && <span className={`${pill} bg-stone-100 text-stone-600`}>dernier</span>}
+                      {shown && <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>affiche</span>}
+                      <span className="ml-auto text-stone-400">{h.classes} cl. / {h.relations} rel.</span>
+                    </div>
+                    {h.message && <p className="mt-0.5 text-stone-600">{h.message}</p>}
+                    {!shown && (
+                      <div className="mt-1 flex gap-1.5">
+                        <button type="button" className={action} onClick={() => compareRevision(h)}>comparer</button>
+                        <button type="button" className={`${action} border-stone-900 font-medium`} onClick={() => restoreRevision(h)}>restaurer</button>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+          {diff && (
+            <div className="mt-3 space-y-2 border-t border-stone-200 pt-2 text-xs">
+              <p className="flex font-semibold">
+                Différences avec {compareWith ? versionTitle(compareWith.version, compareWith.label) : ''}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
+                <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
+              </p>
+              {isDiffEmpty(diff) ? (
+                <p className="text-stone-500">Aucune difference.</p>
+              ) : (
+                <>
+                  {diff.classesAjoutees.map((c) => (
+                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
+                  ))}
+                  {diff.classesSupprimees.map((c) => (
+                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
+                  ))}
+                  {diff.classesModifiees.map((c) => (
+                    <p key={`~${c.name}`} className="text-stone-700">
+                      ~ {c.name} : {c.proprietes.join(', ')}
+                    </p>
+                  ))}
+                  {diff.relationsAjoutees.map((r) => (
+                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
+                  ))}
+                  {diff.relationsSupprimees.map((r) => (
+                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
+                  ))}
+                  {diff.relationsModifiees.map((r) => (
+                    <p key={`~r${r.name}`} className="text-stone-700">
+                      ~ {r.name} : {r.changements.join(' ; ')}
+                    </p>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      </aside>
+
+      {/* Vue Construire : le schema remplit toute la zone. */}
+      <div className={`relative min-w-0 flex-1 overflow-hidden ${B}`} data-tour="schema">
+        <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          className={`absolute inset-0 h-full w-full bg-[var(--card)] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
+        {/* Barre flottante : on ajoute la ou l'on dessine. */}
+        <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5 text-xs" data-tour="edition">
+          <button type="button" onClick={() => { cancelLink(); addClass() }} disabled={readOnly}
+            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
+            className={`${float} ${floatIdle}`}>
+            <span aria-hidden className="inline-block h-3 w-3 rounded-full border-2 border-stone-700" />Classe
+          </button>
+          <button type="button" disabled={readOnly || onto.classes.length < 2} aria-pressed={pickSource || !!linkFrom}
+            onClick={() => {
+              if (pickSource || linkFrom) return cancelLink()
+              // Une classe deja selectionnee sert de depart : il ne reste qu'a cliquer la cible.
+              if (selected) setLinkFrom(selected); else setPickSource(true)
+            }}
+            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
+            className={`${float} ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : floatIdle}`}>
+            <span aria-hidden className="text-sm leading-none">↗</span>Relation
+          </button>
+          <button type="button" className={`${float} ${floatIdle}`} onClick={() => fitRef.current()} title="Cadrer tout le schéma dans la vue">Recentrer</button>
+          <label className={`${float} ${floatIdle} cursor-pointer`}>
+            <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
+            Masquer les classes isolées
+          </label>
+          <div className="relative">
+            <button type="button" className={`${float} ${floatIdle}`} aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((o) => !o)}>
+              Exporter <span aria-hidden>▾</span>
+            </button>
+            {exportOpen && (
+              <div role="menu" aria-label="Exporter le schéma" className="absolute left-0 top-full mt-1 flex min-w-full flex-col border border-stone-300 bg-[var(--card)] py-1 shadow-xl">
+                {(['svg', 'png', 'json'] as const).map((fmt) => (
+                  <button key={fmt} type="button" role="menuitem" className="px-3 py-1.5 text-left uppercase hover:bg-stone-100"
+                    onClick={() => {
+                      setExportOpen(false)
+                      const name = `ontologie-v${onto.version}-${stamp()}.${fmt}`
+                      if (fmt === 'json') downloadText(JSON.stringify(onto, null, 2), name, 'application/json')
+                      else if (svgRef.current) (fmt === 'svg' ? downloadSvg : downloadSvgAsPng)(svgRef.current, name)
+                    }}>
+                    {fmt}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+          {(pickSource || linkFrom) && (
+            <p role="status" className="absolute inset-x-0 bottom-4 mx-auto w-fit rounded-sm border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 shadow-sm">
+              {pickSource ? 'Cliquez la classe de départ.' : <>Départ : « {linkFrom} ». Cliquez la classe cible.</>}{' '}
+              <button className="underline" onClick={cancelLink}>annuler</button> <span className="text-amber-700">(Échap)</span>
+            </p>
+          )}
+          {!onto.classes.length && (
+            <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-base italic text-stone-400">
+              Schéma vide : ajoutez une première classe avec le bouton « Classe ».
+            </p>
+          )}
+        {/* Tiroir droit : edition de la classe ou de la relation selectionnee. */}
         {mode === 'construire' && selectedClass && (
           <section className={editWin} role="dialog" aria-label={`Classe ${selectedClass.name}`}>
             <div className={editHead}>
               <span aria-hidden className="h-4 w-4 rounded-full" style={{ backgroundColor: colors[selectedClass.name] ?? '#d6d3d1' }} />
-              <h3 className="font-srag text-2xl font-medium">Classe</h3>
+              <h3 className="text-base font-semibold">Classe</h3>
               {readOnly && <span className={`${pill} bg-emerald-100 text-emerald-800`}>lecture seule</span>}
               <button type="button" onClick={() => setSelected(null)} className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900" aria-label="Fermer">✕</button>
             </div>
@@ -1173,7 +1321,7 @@ export default function OntologyEditor({
           <section className={editWin} role="dialog" aria-label={`Relation ${selectedRel.name}`}>
             <div className={editHead}>
               <span aria-hidden className="text-xl leading-none">↗</span>
-              <h3 className="font-srag text-2xl font-medium">Relation</h3>
+              <h3 className="text-base font-semibold">Relation</h3>
               {readOnly && <span className={`${pill} bg-emerald-100 text-emerald-800`}>lecture seule</span>}
               <button type="button" onClick={() => setSelectedRelation(null)} className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900" aria-label="Fermer">✕</button>
             </div>
@@ -1255,42 +1403,12 @@ export default function OntologyEditor({
             </button>
           </section>
         )}
+      </div>
 
-          {/* Outils d'edition, dans le canevas : on ajoute la ou l'on dessine. */}
-          <div className="absolute left-2 top-2 flex flex-col gap-1.5 text-sm" data-tour="edition">
-            <button type="button" onClick={() => { cancelLink(); addClass() }} disabled={readOnly}
-              title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
-              className="flex items-center gap-2 rounded-sm border border-stone-300 bg-[var(--field)] px-3 py-1.5 shadow-sm hover:border-stone-500 disabled:opacity-40">
-              <span aria-hidden className="inline-block h-3.5 w-3.5 rounded-full border-2 border-stone-700" />Classe
-            </button>
-            <button type="button" disabled={readOnly || onto.classes.length < 2} aria-pressed={pickSource || !!linkFrom}
-              onClick={() => {
-                if (pickSource || linkFrom) return cancelLink()
-                // Une classe deja selectionnee sert de depart : il ne reste qu'a cliquer la cible.
-                if (selected) setLinkFrom(selected); else setPickSource(true)
-              }}
-              title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
-              className={`flex items-center gap-2 rounded-sm border px-3 py-1.5 shadow-sm disabled:opacity-40 ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-stone-300 bg-[var(--field)] hover:border-stone-500'}`}>
-              <span aria-hidden className="text-base leading-none">↗</span>Relation
-            </button>
-          </div>
-          {(pickSource || linkFrom) && (
-            <p role="status" className="absolute inset-x-0 bottom-8 mx-auto w-fit rounded-sm border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 shadow-sm">
-              {pickSource ? 'Cliquez la classe de départ.' : <>Départ : « {linkFrom} ». Cliquez la classe cible.</>}{' '}
-              <button className="underline" onClick={cancelLink}>annuler</button> <span className="text-amber-700">(Échap)</span>
-            </p>
-          )}
-          {!onto.classes.length && (
-            <p className="pointer-events-none absolute inset-0 flex items-center justify-center font-srag text-xl italic text-stone-400">
-              Schéma vide : ajoutez une première classe avec le bouton « Classe ».
-            </p>
-          )}
-          <p className="mt-1 flex text-xs text-stone-500">
-            <span>{onto.classes.length} classe(s), {onto.relations.length} relation(s){!readOnly && (selected || selectedRelation) ? ' — Suppr pour retirer la sélection' : ''}</span>
-            <span className="ml-auto">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</span>
-          </p>
-        </div>
-
+      {/* Vue Evaluer (disposition provisoire, refondue a l'etape suivante). */}
+      <div className={`min-w-0 flex-1 overflow-y-auto p-4 ${E}`}>
+      <div className="flex flex-col gap-4 lg:flex-row">
+      <div className="min-w-0 flex-1">
         <div className={E}>
         {!testResult && (
           <p className="border border-dashed border-stone-300 p-6 font-srag text-lg italic text-stone-500">
@@ -1373,119 +1491,8 @@ export default function OntologyEditor({
             stamp={evaluations.reduce((n, e) => n + e.passages, 0)} />
         )}
         </div>
-
-        {!!issues.length && (
-          <ul className={`mt-3 space-y-1 text-sm ${B}`}>
-            {issues.map((i, k) => (
-              <li key={k} className={i.severity === 'erreur' ? 'text-red-700' : 'text-amber-700'}>
-                {i.severity === 'erreur' ? '✕' : '!'} {i.message}
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
-
       <aside className="w-full space-y-4 lg:w-96">
-        <section ref={versionsRef} data-tour="versions" className={`${card} ${B}`}>
-          <h3 className={heading}>Versions</h3>
-          <p className="mb-3 text-xs text-stone-500">
-            Une version regroupe ses enregistrements successifs. Ouvrez une version pour l&apos;afficher,
-            restaurez un enregistrement pour revenir a un etat anterieur.
-          </p>
-          <ul className="space-y-2 text-xs">
-            {versionList.map((v) => {
-              const open = v.version === onto.version
-              return (
-                <li key={v.version} aria-current={open ? 'true' : undefined}
-                  className={`border-l-4 border-y border-r ${open ? 'border-l-stone-900 border-y-stone-300 border-r-stone-300 bg-[var(--field)]' : 'border-l-transparent border-y-stone-200 border-r-stone-200'}`}>
-                  <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
-                    <span className="font-srag text-lg font-medium leading-none">{titleOf(v.version)}</span>
-                    <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                      {v.status === 'stable' ? 'stabilisée' : 'brouillon'}
-                    </span>
-                    {v.version === latestVersion && <span className={`${pill} bg-stone-100 text-stone-600`}>dernière</span>}
-                    {v.parent && <span className="italic text-stone-500">de v{v.parent}</span>}
-                    <span className="ml-auto flex gap-1.5">
-                      {open ? <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>ouverte</span> : (
-                        <>
-                          <button type="button" className={action} disabled={!!loadingVersion} onClick={() => compare(v.version)}>comparer</button>
-                          <button type="button" className={`${action} border-stone-900 font-medium`} disabled={!!loadingVersion}
-                            onClick={() => openVersion(v.version)}>{loadingVersion === v.version ? '…' : 'ouvrir'}</button>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-          <h4 className="mb-1 mt-4 font-srag text-base italic text-stone-600">Enregistrements de {titleOf(onto.version)}</h4>
-          <div className="max-h-96 text-xs overflow-y-auto border-t border-stone-200 px-2 py-2">
-            {historyLoading && !history.length && <p className="text-stone-500">Chargement des enregistrements…</p>}
-            {!historyLoading && !history.length && <p className="text-stone-500">Aucun enregistrement.</p>}
-            <ol className="ml-1.5 space-y-3 border-l border-stone-200">
-              {history.map((h, i) => {
-                const shown = h.revision === shownRevision
-                return (
-                  <li key={h.revision} className="relative pl-4">
-                    <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-stone-900 bg-stone-900' : 'border-stone-400 bg-[var(--field)]'}`} />
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="font-medium">{h.author || 'anonyme'}</span>
-                      <span className="text-stone-500">{when(h.saved_at)}</span>
-                      {i === 0 && <span className={`${pill} bg-stone-100 text-stone-600`}>dernier</span>}
-                      {shown && <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>affiche</span>}
-                      <span className="ml-auto text-stone-400">{h.classes} cl. / {h.relations} rel.</span>
-                    </div>
-                    {h.message && <p className="mt-0.5 text-stone-600">{h.message}</p>}
-                    {!shown && (
-                      <div className="mt-1 flex gap-1.5">
-                        <button type="button" className={action} onClick={() => compareRevision(h)}>comparer</button>
-                        <button type="button" className={`${action} border-stone-900 font-medium`} onClick={() => restoreRevision(h)}>restaurer</button>
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ol>
-          </div>
-          {diff && (
-            <div className="mt-3 space-y-2 border-t border-stone-200 pt-2 text-xs">
-              <p className="flex font-semibold">
-                Différences avec {compareWith ? versionTitle(compareWith.version, compareWith.label) : ''}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
-                <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
-              </p>
-              {isDiffEmpty(diff) ? (
-                <p className="text-stone-500">Aucune difference.</p>
-              ) : (
-                <>
-                  {diff.classesAjoutees.map((c) => (
-                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
-                  ))}
-                  {diff.classesSupprimees.map((c) => (
-                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
-                  ))}
-                  {diff.classesModifiees.map((c) => (
-                    <p key={`~${c.name}`} className="text-stone-700">
-                      ~ {c.name} : {c.proprietes.join(', ')}
-                    </p>
-                  ))}
-                  {diff.relationsAjoutees.map((r) => (
-                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
-                  ))}
-                  {diff.relationsSupprimees.map((r) => (
-                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
-                  ))}
-                  {diff.relationsModifiees.map((r) => (
-                    <p key={`~r${r.name}`} className="text-stone-700">
-                      ~ {r.name} : {r.changements.join(' ; ')}
-                    </p>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </section>
-
         <section ref={testRef} data-tour="test" className={`${card} ${E}`}>
           <h3 className={heading}>Tester sur un extrait</h3>
           <label className="mb-2 flex items-center gap-2 text-xs">
@@ -1776,8 +1783,38 @@ export default function OntologyEditor({
           {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
         </section>
       </aside>
+      </div>
+      </div>
     </div>
-    </div>
+
+    {/* Pied : compteurs et alertes du schema. */}
+    <footer className="shrink-0 border-t border-stone-300 px-4 py-1.5 text-xs text-stone-500" data-tour="pied">
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${B}`}>
+        <span>{onto.classes.length} classe(s) · {onto.relations.length} relation(s)</span>
+        {issues.length ? (
+          <details className="relative">
+            <summary className={`cursor-pointer ${errors.length ? 'text-red-700' : 'text-amber-700'}`}>
+              {errors.length ? `${errors.length} erreur(s)` : ''}{errors.length && issues.length > errors.length ? ', ' : ''}
+              {issues.length > errors.length ? `${issues.length - errors.length} avertissement(s)` : ''}
+            </summary>
+            <ul className="absolute bottom-full left-0 z-30 mb-2 max-h-64 w-[min(34rem,90vw)] space-y-1 overflow-y-auto border border-stone-300 bg-[var(--card)] p-3 text-sm shadow-xl">
+              {issues.map((i, k) => (
+                <li key={k} className={i.severity === 'erreur' ? 'text-red-700' : 'text-amber-700'}>
+                  {i.severity === 'erreur' ? '✕' : '!'} {i.message}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : <span className="text-emerald-700">schéma sans alerte</span>}
+        {!readOnly && (selected || selectedRelation) && <span>Suppr pour retirer la sélection</span>}
+        <span className="ml-auto hidden md:inline">
+          {!viewing && !neverSaved && (onto.saved_at
+            ? <>dernier enregistrement : {onto.author || 'anonyme'}, {when(onto.saved_at)} · </>
+            : <>version d&apos;origine, sans enregistrement · </>)}
+          Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.
+        </span>
+      </div>
+    </footer>
     </div>
   )
 }
