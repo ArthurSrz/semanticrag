@@ -807,6 +807,18 @@ export default function OntologyEditor({
     [compareWith, onto],
   )
 
+  // Ce que les deux lectures partagent ou non, par noms identiques (pas d'appariement approximatif).
+  const cmp = useMemo(() => {
+    if (!compareWith) return null
+    const split = (a: string[], b: string[]) => ({
+      onlyA: a.filter((x) => !b.includes(x)), both: a.filter((x) => b.includes(x)), onlyB: b.filter((x) => !a.includes(x)),
+    })
+    return {
+      classes: split(onto.classes.map((c) => c.name), compareWith.classes.map((c) => c.name)),
+      relations: split(onto.relations.map((r) => r.name), compareWith.relations.map((r) => r.name)),
+    }
+  }, [compareWith, onto])
+
   // --- rendu d3 -----------------------------------------------------------
   // Ce que le schema montre : classes, nombre de proprietes, relations. Un nom d'ontologie ou
   // une description qui change ne doit pas le redessiner (les classes bougeaient a chaque frappe).
@@ -987,10 +999,14 @@ export default function OntologyEditor({
   useEffect(() => {
     if (!svgRef.current) return
     const svg = d3.select(svgRef.current)
+    const absent = new Set(cmp?.classes.onlyA ?? [])
     svg.selectAll<SVGGElement, SimClass>('g.cls')
       .style('cursor', pickSource || linkFrom ? 'crosshair' : 'grab')
       .select('circle')
-      .attr('stroke', (d) => (d.name === selected ? 'rgb(var(--stone-900))' : d.name === linkFrom ? '#f59e0b' : 'var(--card)'))
+      // style et non attr : le dessin initial pose le contour en style, qui l'emporte sur l'attribut.
+      .style('stroke', (d) => (d.name === selected ? 'rgb(var(--stone-900))' : d.name === linkFrom ? '#f59e0b' : absent.has(d.name) ? 'rgb(var(--stone-600))' : 'var(--card)'))
+      // Comparaison en cours : contour pointille sur les classes que la lecture B n'a pas.
+      .attr('stroke-dasharray', (d) => (absent.has(d.name) && d.name !== selected && d.name !== linkFrom ? '5 4' : null))
       .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
     svg.selectAll<SVGPathElement, SimLink>('path.rel')
       .style('stroke', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : '#a8a29e'))
@@ -998,7 +1014,7 @@ export default function OntologyEditor({
     svg.selectAll<SVGTextElement, SimLink>('text.rellabel')
       .style('fill', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : 'rgb(var(--stone-600))'))
       .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
-  }, [selected, selectedRelation, linkFrom, pickSource, shape, hideOrphans])
+  }, [selected, selectedRelation, linkFrom, pickSource, shape, hideOrphans, cmp])
 
   // --- interface ----------------------------------------------------------
   // La source de l'ontologie, autrefois sous le titre de la page, ouvre la visite.
@@ -1231,42 +1247,6 @@ export default function OntologyEditor({
               })}
             </ol>
           </div>
-          {diff && (
-            <div className="mt-3 space-y-2 border-t border-stone-200 pt-2 text-xs">
-              <p className="flex font-semibold">
-                Différences avec {compareWith ? lectureTitle(compareWith.version, compareWith.label, compareWith.author) : ''}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
-                <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
-              </p>
-              {isDiffEmpty(diff) ? (
-                <p className="text-stone-500">Aucune difference.</p>
-              ) : (
-                <>
-                  {diff.classesAjoutees.map((c) => (
-                    <p key={`+${c}`} className="text-emerald-700">+ classe {c}</p>
-                  ))}
-                  {diff.classesSupprimees.map((c) => (
-                    <p key={`-${c}`} className="text-red-700">− classe {c}</p>
-                  ))}
-                  {diff.classesModifiees.map((c) => (
-                    <p key={`~${c.name}`} className="text-stone-700">
-                      ~ {c.name} : {c.proprietes.join(', ')}
-                    </p>
-                  ))}
-                  {diff.relationsAjoutees.map((r) => (
-                    <p key={`+r${r}`} className="text-emerald-700">+ relation {r}</p>
-                  ))}
-                  {diff.relationsSupprimees.map((r) => (
-                    <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
-                  ))}
-                  {diff.relationsModifiees.map((r) => (
-                    <p key={`~r${r.name}`} className="text-stone-700">
-                      ~ {r.name} : {r.changements.join(' ; ')}
-                    </p>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
         </section>
         <section className={E}>
           <div className={editHead}>
@@ -1352,6 +1332,18 @@ export default function OntologyEditor({
 
       {/* Vue Construire : le schema remplit toute la zone. */}
       <div className={`relative min-w-0 flex-1 overflow-hidden ${B}`} data-tour="schema">
+        {/* Comparer : la zone se scinde en deux moities, A (ma lecture, editable) et B (lecture seule). */}
+        <div className="absolute inset-0 flex flex-col">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {compareWith && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-300 bg-[var(--card)] px-3 py-1.5 text-xs">
+              <span className="text-sm font-semibold text-stone-900">A · ma lecture</span>
+              <span>{titleOf(onto.version)}</span>
+              <span className={`${pill} ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{statusLabel(onto.status)}</span>
+            </div>
+          )}
+          <div className="relative min-h-0 flex-1">
         <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className={`absolute inset-0 h-full w-full bg-[var(--card)] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
         {/* Barre flottante : on ajoute la ou l'on dessine. */}
@@ -1408,6 +1400,58 @@ export default function OntologyEditor({
               Schéma vide : ajoutez une première classe avec le bouton « Classe ».
             </p>
           )}
+          </div>
+        </div>
+        {compareWith && (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col border-t border-stone-300 lg:border-l lg:border-t-0" data-tour="comparaison">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-stone-300 bg-[var(--card)] px-3 py-1.5 text-xs">
+              <span className="text-sm font-semibold text-stone-900">B · la lecture comparée</span>
+              <span>{lectureTitle(compareWith.version, compareWith.label, compareWith.author)}</span>
+              {compareWith.version === onto.version && compareWith.saved_at && <span className="italic text-stone-500">enregistrement du {when(compareWith.saved_at)}</span>}
+              <span className={`${pill} ${compareWith.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{statusLabel(compareWith.status)}</span>
+              <span className="ml-auto flex gap-1.5">
+                <button type="button" className={action} disabled={compareWith.version === onto.version}
+                  title={compareWith.version === onto.version ? 'Un enregistrement de la même lecture : rien à confronter' : 'Ouvre la vue Confronter avec cette lecture en B'}
+                  onClick={() => { setCompareTo(compareWith.version); setMode('evaluer') }}>Confronter sur un extrait →</button>
+                <button type="button" className={action} onClick={() => setCompareWith(null)}>fermer</button>
+              </span>
+            </div>
+            <div className="min-h-0 flex-1">
+              <OntologyMini fill ontology={compareWith} title="Schéma (lecture seule)" />
+            </div>
+          </div>
+        )}
+        </div>
+        {compareWith && cmp && (
+          <div className="max-h-[38%] shrink-0 overflow-y-auto border-t border-stone-300 bg-[var(--paper)] px-4 py-2 text-xs" aria-label="Ce que les deux lectures partagent ou non">
+            {!cmp.classes.both.length && <p className="mb-1 font-medium text-stone-900">Ces deux lectures ne partagent aucune classe : elles découpent le corpus autrement.</p>}
+            {diff && isDiffEmpty(diff) && <p className="mb-1 font-medium text-stone-900">Les deux lectures ont le même schéma.</p>}
+            <table className="w-full table-fixed text-left">
+              <thead>
+                <tr className="text-stone-500"><th className="w-24 font-normal" /><th className="font-semibold">Seulement dans A</th><th className="font-semibold">Dans les deux</th><th className="font-semibold">Seulement dans B</th></tr>
+              </thead>
+              <tbody>
+                {([['Classes', cmp.classes], ['Relations', cmp.relations]] as const).map(([label, c]) => (
+                  <tr key={label} className="border-t border-stone-200 align-top">
+                    <th className="py-1 pr-2 font-semibold text-stone-900">{label}</th>
+                    {[c.onlyA, c.both, c.onlyB].map((names, i) => (
+                      <td key={i} className="py-1 pr-3 text-stone-700">{names.length ? names.join(', ') : <span className="text-stone-400">aucune</span>}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {diff && (diff.classesModifiees.length > 0 || diff.relationsModifiees.length > 0) && (
+              <p className="mt-1 text-stone-600">
+                Communes, mais définies autrement : {[
+                  ...diff.classesModifiees.map((c) => `${c.name} (${c.proprietes.join(', ')})`),
+                  ...diff.relationsModifiees.map((r) => `${r.name} (${r.changements.join(' ; ')})`),
+                ].join(' · ')}
+              </p>
+            )}
+          </div>
+        )}
+        </div>
         {/* Tiroir droit : edition de la classe ou de la relation selectionnee. */}
         {mode === 'construire' && selectedClass && (
           <section className={editWin} role="dialog" aria-label={`Classe ${selectedClass.name}`}>

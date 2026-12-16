@@ -14,7 +14,12 @@ const W = 900
 const H = 520
 const R = 34
 
-export default function OntologyMini({ ontology, title }: { ontology: Ontology; title: string }) {
+export default function OntologyMini({ ontology, title, fill }: {
+  ontology: Ontology
+  title: string
+  /** Remplit la hauteur de son conteneur (comparaison face a face) au lieu de sa taille propre. */
+  fill?: boolean
+}) {
   const ref = useRef<SVGSVGElement | null>(null)
 
   useEffect(() => {
@@ -74,12 +79,12 @@ export default function OntologyMini({ ontology, title }: { ontology: Ontology; 
   }, [ontology])
 
   return (
-    <section className="mt-4 rounded-lg border border-stone-200 bg-[var(--field)]">
+    <section className={fill ? 'flex h-full min-h-0 flex-col bg-[var(--card)]' : 'mt-4 rounded-lg border border-stone-200 bg-[var(--field)]'}>
       <div className="border-b border-stone-100 px-4 py-2 text-xs">
         <span className="font-semibold text-stone-900">{title}</span>
         <span className="ml-2 text-stone-500">{ontology.classes.length} classes, {ontology.relations.length} relations</span>
       </div>
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full" />
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className={fill ? 'min-h-0 w-full flex-1' : 'w-full'} />
     </section>
   )
 }
