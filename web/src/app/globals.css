@@ -389,3 +389,9 @@ html {
   --on-ink: #0a0a0a;
   color-scheme: dark;
 }
+
+/* Barres de defilement de l'atelier : elles suivent le theme (ailleurs, piste noire de l'explorateur). */
+.theme-light { color-scheme: light; }
+.theme-light ::-webkit-scrollbar-track, .theme-dark ::-webkit-scrollbar-track { background: var(--card); }
+.theme-light ::-webkit-scrollbar-thumb, .theme-dark ::-webkit-scrollbar-thumb { background: rgb(var(--stone-300)); }
+.theme-light ::-webkit-scrollbar-thumb:hover, .theme-dark ::-webkit-scrollbar-thumb:hover { background: rgb(var(--stone-400)); }

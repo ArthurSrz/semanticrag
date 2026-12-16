@@ -174,8 +174,8 @@ export default function OntologyEditor({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  // Theme : sombre par defaut, comme l'explorateur. Le choix est lu apres l'hydratation
-  // (localStorage n'existe pas au rendu serveur), d'ou un bref passage par le sombre.
+  // Theme : sombre par defaut, comme l'explorateur. L'etat est lu apres l'hydratation (localStorage
+  // n'existe pas au rendu serveur) ; un script en ligne pose la classe avant, voir le rendu.
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   useEffect(() => {
     try { if (localStorage.getItem('srag-theme') === 'light') setTheme('light') } catch { /* navigation privee */ }
@@ -1022,7 +1022,10 @@ export default function OntologyEditor({
     ? [{ ...ONTOLOGY_TOUR[0], text: `${ONTOLOGY_TOUR[0].text} Source : ${onto.source}` }, ...ONTOLOGY_TOUR.slice(1)]
     : ONTOLOGY_TOUR
   return (
-    <div className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
+    <div suppressHydrationWarning className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
+    {/* Theme clair memorise : la classe est posee des l'analyse du HTML, avant l'hydratation, pour ne pas
+        passer par le sombre. L'etat React suit dans l'effet de montage (d'ou suppressHydrationWarning). */}
+    <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('srag-theme')==='light'){var e=document.currentScript.parentElement;e.classList.remove('theme-dark');e.classList.add('theme-light')}}catch(e){}" }} />
     {/* En-tete : memes conteneur, logo, titre et sous-titre que l'explorateur (meme hauteur). */}
     <header className="relative z-30 shrink-0 border-b border-stone-300 p-4 md:p-5">
       <div className="mx-auto flex max-w-7xl items-center gap-3 md:gap-4">
