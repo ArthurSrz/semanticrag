@@ -1003,7 +1003,7 @@ export default function GraphVisualization3DForce({
 
       {/* Info overlay - Hidden on mobile */}
       {reconciliationData && !isLoading && (
-        <div className="absolute top-2 left-2 md:top-4 md:left-4 bg-srag-secondary border border-srag-border p-2 md:p-3 rounded-srag-md text-xs md:text-sm hidden md:block">
+        <div data-tour="graphe-outils" className="absolute top-2 left-2 md:top-4 md:left-4 bg-srag-secondary border border-srag-border p-2 md:p-3 rounded-srag-md text-xs md:text-sm hidden md:block">
           <div className="text-srag-light-muted">{reconciliationData.nodes.length} noeuds</div>
           <div className="text-srag-light-muted">{reconciliationData.relationships.length} relations</div>
           <button

@@ -9,6 +9,8 @@ import 'driver.js/dist/hints.css'
 export interface TourStep {
   /** valeur de l'attribut data-tour de l'élément visé ; absent = bulle centrée */
   target?: string
+  /** data-tour d'un bouton de tiroir (aria-expanded) à ouvrir le temps de l'étape, pour montrer ce qu'il contient */
+  open?: string
   title: string
   text: string
 }
@@ -22,24 +24,49 @@ const write = (key: string, value: string | null) => {
 }
 
 // Premier élément visible : la version mobile d'un contrôle est souvent masquée.
+// « Visible » = de taille non nulle et dans la fenêtre : un double rangé hors écran ne compte pas.
 const visible = (target?: string) => target
-  ? Array.from(document.querySelectorAll(`[data-tour="${target}"]`)).find(el => el.getClientRects().length > 0)
+  ? Array.from(document.querySelectorAll(`[data-tour="${target}"]`)).find(el => {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight
+    })
   : undefined
 
 function startTour(steps: TourStep[]) {
-  // Sans élément affiché (ex. réponse pas encore reçue), l'étape devient une bulle centrée.
+  // Tiroir ouvert par la visite : refermé dès qu'une étape n'en a plus besoin, et à la fin.
+  let opened: HTMLElement | null = null
+  const drawer = (open?: string) => {
+    const btn = (visible(open) as HTMLElement | undefined) ?? null
+    if (opened && opened !== btn) { if (opened.getAttribute('aria-expanded') === 'true') opened.click(); opened = null }
+    if (btn && btn.getAttribute('aria-expanded') === 'false') { btn.click(); opened = btn }
+  }
+  // La cible est cherchée à l'arrivée sur l'étape. Sans élément affiché (ex. réponse pas encore
+  // reçue), l'étape devient une bulle centrée.
   const driveSteps: DriveStep[] = steps.map(s => ({
-    element: visible(s.target),
+    element: () => visible(s.target) as Element,
     popover: { title: s.title, description: s.text },
   }))
-  driver({
+  // Le tiroir s'ouvre avant d'arriver sur l'étape : React doit l'avoir affiché pour qu'on puisse le pointer.
+  const go = (i: number) => {
+    if (i < 0) return
+    if (i >= steps.length) { d.destroy(); return }
+    drawer(steps[i].open)
+    setTimeout(() => d.moveTo(i), 60)
+  }
+  const d = driver({
     showProgress: true,
     progressText: '{{current}} / {{total}}',
     nextBtnText: 'Suivant',
     prevBtnText: 'Précédent',
     doneBtnText: 'Terminer',
+    popoverClass: 'srag-tour',
     steps: driveSteps,
-  }).drive()
+    onNextClick: () => go((d.getActiveIndex() ?? 0) + 1),
+    onPrevClick: () => go((d.getActiveIndex() ?? 0) - 1),
+    onDestroyed: () => drawer(),
+  })
+  drawer(steps[0]?.open)
+  setTimeout(() => d.drive(), 60)
 }
 
 /**

@@ -106,7 +106,7 @@ const EXPLORER_TOUR: TourStep[] = [
   { target: 'documents', title: '1. Choisir les documents', text: 'Cochez un ou plusieurs documents : le schéma et le graphe se limitent à cette sélection.' },
   { target: 'question', title: '2. Poser une question', text: 'Tapez une question, puis Entrée. La réponse cite les entités du graphe, colorées selon leur classe : elle ne peut dire que ce que l’ontologie a permis d’extraire.' },
   { target: 'schema-instancie', title: '3. Voir ce que la lecture retient', text: 'L’ontologie telle que les documents l’activent : la taille d’une classe compte ses entités, l’épaisseur d’un arc ses relations, un pointillé ce qui n’apparaît jamais. Cliquez un arc pour le retrouver dans le graphe.' },
-  { target: 'graphe', title: '4. Revenir au texte', text: 'Cliquez une entité pour ouvrir sa fiche et les passages qui la fondent. C’est en relisant ces passages qu’on se demande si on les aurait classés ainsi.' },
+  { target: 'graphe-outils', title: '4. Revenir au texte', text: 'Dans le graphe, cliquez une entité pour ouvrir sa fiche et les passages qui la fondent. C’est en relisant ces passages qu’on se demande si on les aurait classés ainsi.' },
   { target: 'navigation', title: 'Ensuite : construire la vôtre', text: 'Vous liriez ce corpus autrement ? « Ma lecture » sert à construire votre propre ontologie, « Confronter » à la mettre face à celle d’un collègue sur le même texte.' },
 ]
 import LoadingWheel3D from './LoadingWheel3D'

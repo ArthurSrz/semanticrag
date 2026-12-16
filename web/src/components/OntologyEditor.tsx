@@ -26,17 +26,17 @@ import { useSearchParams } from 'next/navigation'
 // lectures se confrontent. Chaque visite situe son onglet dans ce parcours et renvoie au suivant.
 const LECTURE_TOUR: TourStep[] = [
   { title: 'Ma lecture : votre point de vue sur le corpus', text: 'Un même corpus ne dit pas la même chose selon ce qu’on y cherche. Ici, chaque chercheur pose son propre regard : quels types d’entités compter (les classes) et quels liens admettre entre elles (les relations). Ce schéma est votre lecture. Elle n’a pas à ressembler à celle des autres.' },
-  { target: 'versions', title: '1. Créer la vôtre', text: 'Le tiroir « Lectures » montre celles de vos collègues. Ne modifiez pas la leur : « Créer ma lecture à partir de celle-ci » en dérive une à votre nom.' },
-  { target: 'version', title: '2. La signer', text: 'Donnez-lui un nom qui dit votre angle (« acteur-réseau », « normatif-effectif »…), puis Entrée. C’est par ce nom et le vôtre que les autres la retrouveront.' },
+  { target: 'tiroir-lectures', open: 'versions', title: '1. Créer la vôtre', text: 'Le tiroir « Lectures » montre celles de vos collègues. Ne modifiez pas la leur : « Créer ma lecture à partir de celle-ci » en dérive une à votre nom.' },
+  { target: 'nom', title: '2. La signer', text: 'Donnez-lui un nom qui dit votre angle (« acteur-réseau », « normatif-effectif »…), puis Entrée. C’est par ce nom et le vôtre que les autres la retrouveront.' },
   { target: 'edition', title: '3. Poser vos catégories', text: '« Classe » ajoute un type d’entité, « Relation » relie deux classes (départ, puis cible). Cliquez un élément pour le définir : cette définition est ce que le modèle lira pour extraire. Suppr le retire.' },
   { target: 'enregistrer', title: '4. La rendre discutable', text: 'La disquette enregistre votre brouillon, avec la raison du changement. « Publier » fige la lecture : vous ne la modifiez plus, et vos collègues peuvent la confronter à la leur.' },
-  { target: 'versions', title: '5. Regarder celle d’un collègue', text: 'Dans le tiroir, « comparer » place une autre lecture face à la vôtre. Un bandeau montre ce qui n’existe que chez vous, que chez l’autre, ou chez les deux : c’est là que le désaccord commence à se voir.' },
+  { target: 'tiroir-lectures', open: 'versions', title: '5. Regarder celle d’un collègue', text: 'Dans le tiroir, « comparer » place une autre lecture face à la vôtre. Un bandeau montre ce qui n’existe que chez vous, que chez l’autre, ou chez les deux : c’est là que le désaccord commence à se voir.' },
   { target: 'navigation', title: 'Ensuite : confronter', text: 'Deux schémas différents ne disent pas encore ce qu’ils changent. « Confronter » les applique au même texte et aux mêmes questions.' },
 ]
 const CONFRONTER_TOUR: TourStep[] = [
   { title: 'Confronter : deux lectures, un même texte', text: 'Ici, votre lecture et celle d’un collègue sont appliquées au même extrait et aux mêmes questions de recherche. Le but n’est pas de désigner la bonne, mais de rendre le désaccord visible pour pouvoir en discuter.' },
   { target: 'version', title: '1. Qui confronte-t-on ?', text: 'A est votre lecture, B celle d’un collègue. ⇄ échange les places.' },
-  { target: 'reglages', title: '2. Sur quoi ?', text: 'Le tiroir « Réglages » fixe le terrain commun : le document, le nombre de passages, et les questions de recherche. Elles sont les mêmes pour tous : c’est ce qui rend les lectures comparables.' },
+  { target: 'tiroir-reglages', open: 'reglages', title: '2. Sur quoi ?', text: 'Le tiroir « Réglages » fixe le terrain commun : le document, le nombre de passages, et les questions de recherche. Elles sont les mêmes pour tous : c’est ce qui rend les lectures comparables.' },
   { target: 'lancer', title: '3. Lancer la confrontation', text: '« Confronter sur cet extrait » fait lire le même texte par A puis par B (2 à 4 minutes, rien n’est enregistré). « Évaluer cette lecture » enregistre trois passages de A, pour que vos collègues puissent s’y reporter.' },
   { target: 'sections', title: '4. Lire le désaccord', text: '« Test comparatif » : ce que chacune extrait, et les entités que les deux ont vues mais classées autrement. « Réponses enregistrées » : les réponses de A et de B à chaque question, côte à côte. « Évaluations » : les passages enregistrés de A.' },
   { target: 'navigation', title: 'Ensuite : en discuter, puis revenir', text: 'Un écart est un sujet de discussion entre chercheurs, pas une erreur à corriger. S’il vous fait changer d’avis, revenez dans « Ma lecture », ajustez votre schéma et confrontez à nouveau.' },
@@ -614,7 +614,7 @@ export default function OntologyEditor({
         {/* Bloc vertical centre par le bouton, sans retour a la ligne : le libelle ne depend plus de la largeur du bord. */}
         <span className="block rotate-180 whitespace-nowrap font-medium [writing-mode:vertical-rl]">{mode === 'construire' ? 'Lectures' : 'Réglages'}</span>
       </button>
-      <aside id="tiroir-gauche" aria-label={mode === 'construire' ? 'Lectures' : 'Réglages'}
+      <aside id="tiroir-gauche" data-tour={mode === 'construire' ? 'tiroir-lectures' : 'tiroir-reglages'} aria-label={mode === 'construire' ? 'Lectures' : 'Réglages'}
         className={`${leftOpen ? '' : 'hidden'} absolute inset-y-0 left-8 z-20 w-[min(23rem,calc(100%-2rem))] shrink-0 overflow-y-auto border-r border-stone-300 bg-[var(--card)] p-4 shadow-xl lg:static lg:shadow-none`}>
         <section className={B}>
           <div className={editHead}>

@@ -755,7 +755,7 @@ export default function LecturePane({
             <span title={active ? 'Volet actif : le clavier (Suppr, Échap) agit ici' : 'Cliquez dans ce volet pour le rendre actif'}
               className={`${pill} text-sm font-semibold ${active ? 'bg-stone-900 text-[var(--on-ink)]' : 'bg-stone-200 text-stone-700'}`}>{letter}</span>
           )}
-          <input aria-label={letter ? `Nom de la lecture ${letter}` : 'Nom de ma lecture'} placeholder={readOnly ? 'sans nom' : 'nommer ma lecture'}
+          <input data-tour="nom" aria-label={letter ? `Nom de la lecture ${letter}` : 'Nom de ma lecture'} placeholder={readOnly ? 'sans nom' : 'nommer ma lecture'}
             title={readOnly ? (frozen ? lockedHint : 'Lecture publiée : son nom ne peut plus changer') : 'Nom de la lecture, affiché partout avant son auteur et son numéro. Entrée pour l’enregistrer.'}
             className="min-w-0 border-b border-dashed border-stone-400 bg-transparent font-semibold text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-amber-700 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent"
             size={Math.max(18, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
