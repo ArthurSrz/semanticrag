@@ -55,7 +55,7 @@ export default function ExtractionPreview({
       const cls = classByKey.get(key(type))
       nodeMap.set(name, {
         id: name, type: cls ?? type, description,
-        color: cls ? colors[cls] ?? '#cbd5e1' : '#cbd5e1',
+        color: cls ? colors[cls] ?? '#d6d3d1' : '#d6d3d1',
         declared: declared && !!cls, degree: 0,
       })
     }
@@ -86,7 +86,7 @@ export default function ExtractionPreview({
     const linksCopy: L[] = links.map((l) => ({ ...l }))
 
     const defs = svg.append('defs')
-    for (const [id, color] of [['ok', '#94a3b8'], ['violation', '#d97706'], ['hors', '#dc2626']] as const) {
+    for (const [id, color] of [['ok', '#a8a29e'], ['violation', '#d97706'], ['hors', '#dc2626']] as const) {
       defs.append('marker').attr('id', `arr-${id}`).attr('viewBox', '0 -5 10 10').attr('refX', 9)
         .attr('refY', 0).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
         .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', color)
@@ -97,7 +97,7 @@ export default function ExtractionPreview({
       .wheelDelta((e: WheelEvent) => -e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.002))
       .on('zoom', (e) => g.attr('transform', e.transform)) as never)
 
-    const stroke = (s: L['status']) => (s === 'violation' ? '#d97706' : s === 'hors' ? '#dc2626' : '#94a3b8')
+    const stroke = (s: L['status']) => (s === 'violation' ? '#d97706' : s === 'hors' ? '#dc2626' : '#a8a29e')
     const link = g.append('g').selectAll('line').data(linksCopy).join('line')
       .attr('stroke', (d) => stroke(d.status))
       .attr('stroke-width', (d) => (d.status === 'ok' ? 1.2 : 2))
@@ -117,12 +117,12 @@ export default function ExtractionPreview({
         .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null }) as never)
     node.append('circle').attr('r', r)
       .attr('fill', (d) => d.color).attr('fill-opacity', (d) => (d.declared ? 0.9 : 0.5))
-      .attr('stroke', (d) => (d.declared ? '#fff' : '#64748b'))
+      .attr('stroke', (d) => (d.declared ? '#fff' : '#78716c'))
       .attr('stroke-dasharray', (d) => (d.declared ? null : '3 2')).attr('stroke-width', 1.5)
     node.append('title').text((d) => `${d.id} — ${d.type}\n${d.description}`)
     node.append('text').text((d) => (d.id.length > 28 ? d.id.slice(0, 26) + '…' : d.id))
       .attr('font-size', 10).attr('dy', (d) => r(d) + 11).attr('text-anchor', 'middle')
-      .attr('fill', '#0f172a').style('pointer-events', 'none')
+      .attr('fill', '#1c1917').style('pointer-events', 'none')
 
     const sim = d3.forceSimulation<N>(nodesCopy)
       .force('link', d3.forceLink<N, L>(linksCopy).id((d) => d.id).distance(110))
@@ -145,19 +145,19 @@ export default function ExtractionPreview({
   const undeclared = nodes.filter((n) => !n.declared).length
 
   return (
-    <section className="mt-4 rounded-lg border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-2 text-xs">
-        <span className="font-semibold text-slate-900">{title}</span>
-        <span className="text-slate-500">{nodes.length} entites, {links.length} relations</span>
+    <section className="mt-4 rounded-lg border border-stone-200 bg-white">
+      <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2 text-xs">
+        <span className="font-semibold text-stone-900">{title}</span>
+        <span className="text-stone-500">{nodes.length} entites, {links.length} relations</span>
         <span className="ml-auto flex flex-wrap gap-2">
           {present.map((c) => (
-            <span key={c} className="flex items-center gap-1 text-slate-600">
+            <span key={c} className="flex items-center gap-1 text-stone-600">
               <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: colors[c] }} />{c}
             </span>
           ))}
           {undeclared > 0 && (
-            <span className="flex items-center gap-1 text-slate-600">
-              <span className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-slate-500 bg-slate-200" />
+            <span className="flex items-center gap-1 text-stone-600">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-stone-500 bg-stone-200" />
               non declaree ({undeclared})
             </span>
           )}
@@ -166,7 +166,7 @@ export default function ExtractionPreview({
         </span>
       </div>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full" />
-      <p className="px-4 pb-2 text-[11px] text-slate-500">
+      <p className="px-4 pb-2 text-[11px] text-stone-500">
         Survolez un noeud ou une arete pour lire la description extraite ; glissez pour reorganiser, Ctrl/⌘ + molette pour zoomer.
       </p>
     </section>

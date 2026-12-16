@@ -38,16 +38,16 @@ export default function OntologyMini({ ontology, title }: { ontology: Ontology; 
     }
     svg.append('defs').append('marker').attr('id', 'mini-arrow').attr('viewBox', '0 -5 10 10')
       .attr('refX', 10).attr('refY', 0).attr('markerWidth', 6).attr('markerHeight', 6).attr('orient', 'auto')
-      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#94a3b8')
+      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#a8a29e')
     const g = svg.append('g')
     const link = g.append('g').selectAll('path').data(links).join('path')
-      .attr('fill', 'none').attr('stroke', '#94a3b8').attr('stroke-width', 1.2).attr('marker-end', 'url(#mini-arrow)')
+      .attr('fill', 'none').attr('stroke', '#a8a29e').attr('stroke-width', 1.2).attr('marker-end', 'url(#mini-arrow)')
     const label = g.append('g').selectAll('text').data(links).join('text').text((d) => d.name)
-      .attr('font-size', 9).attr('fill', '#475569').attr('text-anchor', 'middle')
+      .attr('font-size', 9).attr('fill', '#57534e').attr('text-anchor', 'middle')
     const node = g.append('g').selectAll('g').data(nodes).join('g')
     node.append('circle').attr('r', R).attr('fill', (d) => colors[d.id]).attr('opacity', 0.9).attr('stroke', '#fff').attr('stroke-width', 2)
-    node.append('text').text((d) => d.id).attr('text-anchor', 'middle').attr('dy', 3).attr('font-size', 11).attr('font-weight', 600).attr('fill', '#0f172a')
-    node.append('text').text((d) => (d.props ? `${d.props} prop.` : '')).attr('text-anchor', 'middle').attr('dy', 16).attr('font-size', 8).attr('fill', '#334155')
+    node.append('text').text((d) => d.id).attr('text-anchor', 'middle').attr('dy', 3).attr('font-size', 11).attr('font-weight', 600).attr('fill', '#1c1917')
+    node.append('text').text((d) => (d.props ? `${d.props} prop.` : '')).attr('text-anchor', 'middle').attr('dy', 16).attr('font-size', 8).attr('fill', '#44403c')
     const sim = d3.forceSimulation<N>(nodes)
       .force('link', d3.forceLink<N, L>(links).id((d) => d.id).distance(170))
       .force('charge', d3.forceManyBody().strength(-700))
@@ -68,10 +68,10 @@ export default function OntologyMini({ ontology, title }: { ontology: Ontology; 
   }, [ontology])
 
   return (
-    <section className="mt-4 rounded-lg border border-slate-200 bg-white">
-      <div className="border-b border-slate-100 px-4 py-2 text-xs">
-        <span className="font-semibold text-slate-900">{title}</span>
-        <span className="ml-2 text-slate-500">{ontology.classes.length} classes, {ontology.relations.length} relations</span>
+    <section className="mt-4 rounded-lg border border-stone-200 bg-white">
+      <div className="border-b border-stone-100 px-4 py-2 text-xs">
+        <span className="font-semibold text-stone-900">{title}</span>
+        <span className="ml-2 text-stone-500">{ontology.classes.length} classes, {ontology.relations.length} relations</span>
       </div>
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full" />
     </section>

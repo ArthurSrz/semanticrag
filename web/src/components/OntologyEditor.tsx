@@ -148,6 +148,7 @@ export default function OntologyEditor({
   const [selectedRelation, setSelectedRelation] = useState<string | null>(null)
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [loadingVersion, setLoadingVersion] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [compareWith, setCompareWith] = useState<Ontology | null>(null)
   // Ancien enregistrement affiche a la place du dernier (null : on regarde la tete).
@@ -259,8 +260,11 @@ export default function OntologyEditor({
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('fr-FR', {
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
   }
-  const pill = 'rounded px-1.5 py-0.5 text-[11px] font-medium'
-  const action = 'min-h-[36px] rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 sm:min-h-0'
+  const pill = 'rounded-sm px-1.5 py-0.5 text-[11px] font-medium tracking-wide'
+  const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-white px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
+  // Cartes "papier" et titres en serif : la page se lit comme un cahier d'analyse.
+  const card = 'border border-stone-300 bg-[#fffdf8] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
+  const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
   const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
   const versionList = [
@@ -497,6 +501,9 @@ export default function OntologyEditor({
 
   const openVersion = async (version: string) => {
     if (!confirmLeave()) return
+    // Le serveur peut mettre plusieurs secondes a repondre : sans retour visible,
+    // le clic semble perdu et l'on reclique.
+    setLoadingVersion(version)
     try {
       const next = await onLoadVersion(version)
       // L'historique affiche appartient a l'ancienne version tant que le nouveau n'est pas charge.
@@ -507,6 +514,8 @@ export default function OntologyEditor({
       setMessage(null)
     } catch (e) {
       setMessage(String(e instanceof Error ? e.message : e))
+    } finally {
+      setLoadingVersion(null)
     }
   }
 
@@ -631,7 +640,7 @@ export default function OntologyEditor({
       .attr('id', 'arrow').attr('viewBox', '0 -5 10 10').attr('refX', 10)
       .attr('refY', 0).attr('markerWidth', 7).attr('markerHeight', 7)
       .attr('orient', 'auto')
-      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#94a3b8')
+      .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#a8a29e')
 
     const g = svg.append('g')
     const zoom = d3.zoom<SVGSVGElement, unknown>()
@@ -656,7 +665,7 @@ export default function OntologyEditor({
     const linkG = g.append('g')
     const linkPath = linkG.selectAll('path').data(links).join('path')
       .attr('fill', 'none')
-      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#0f172a' : '#94a3b8'))
+      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#a8a29e'))
       .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
       .attr('marker-end', 'url(#arrow)')
       .style('cursor', 'pointer')
@@ -664,7 +673,7 @@ export default function OntologyEditor({
 
     const linkLabel = linkG.selectAll('text').data(links).join('text')
       .text((d) => d.relation.name)
-      .attr('font-size', 10).attr('fill', '#475569')
+      .attr('font-size', 10).attr('fill', '#57534e')
       .attr('text-anchor', 'middle').style('pointer-events', 'none')
 
     const nodeG = g.append('g').selectAll('g').data(nodes).join('g')
@@ -694,22 +703,22 @@ export default function OntologyEditor({
 
     nodeG.append('circle')
       .attr('r', R)
-      .attr('fill', (d) => colors[d.name] ?? '#cbd5e1')
+      .attr('fill', (d) => colors[d.name] ?? '#d6d3d1')
       .attr('stroke', (d) =>
-        d.name === selected ? '#0f172a' : d.name === linkFrom ? '#f59e0b' : '#fff')
+        d.name === selected ? '#1c1917' : d.name === linkFrom ? '#f59e0b' : '#fff')
       .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
       .attr('opacity', 0.9)
 
     nodeG.append('text')
       .text((d) => d.name)
       .attr('text-anchor', 'middle').attr('dy', 4)
-      .attr('font-size', 12).attr('font-weight', 600).attr('fill', '#0f172a')
+      .attr('font-size', 12).attr('font-weight', 600).attr('fill', '#1c1917')
       .style('pointer-events', 'none')
 
     nodeG.append('text')
       .text((d) => (d.properties.length ? `${d.properties.length} prop.` : ''))
       .attr('text-anchor', 'middle').attr('dy', 20)
-      .attr('font-size', 9).attr('fill', '#334155')
+      .attr('font-size', 9).attr('fill', '#44403c')
       .style('pointer-events', 'none')
 
     const sim = d3.forceSimulation<SimClass>(nodes)
@@ -747,50 +756,41 @@ export default function OntologyEditor({
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       <div className="flex-1">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="rounded bg-slate-900 px-2 py-1 text-xs font-semibold text-white">
-            v{onto.version}
-          </span>
-          <span
-            className={`rounded px-2 py-1 text-xs font-medium ${
-              readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-            }`}
-          >
-            {readOnly ? 'stabilisee' : 'brouillon'}
+        <div className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-stone-300 pb-3">
+          <h2 className="font-srag text-4xl font-medium leading-none text-stone-900">v{onto.version}</h2>
+          <span className={`${pill} mb-0.5 ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+            {readOnly ? 'stabilisée' : 'brouillon'}
           </span>
           {onto.parent && (
-            <span className="text-xs text-slate-500">derivee de v{onto.parent}</span>
+            <span className="mb-0.5 font-srag text-base italic text-stone-500">dérivée de v{onto.parent}</span>
+          )}
+          {loadingVersion && (
+            <span role="status" className="mb-0.5 animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
           )}
 
-          <div className="ml-auto flex flex-wrap gap-2" data-tour="edition">
-            <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-slate-300 text-slate-700 hover:bg-slate-100" />
-            <button onClick={addClass} disabled={readOnly}
-              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
-              + Classe
-            </button>
-            <button
-              onClick={() => setLinkFrom(selected)}
-              disabled={readOnly || !selected}
-              className="rounded border border-slate-300 px-3 py-1 text-sm disabled:opacity-40">
+          <div className="ml-auto flex flex-wrap gap-2 text-sm" data-tour="edition">
+            <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
+            <button onClick={addClass} disabled={readOnly} className={action}>+ Classe</button>
+            <button onClick={() => setLinkFrom(selected)} disabled={readOnly || !selected} className={action}>
               {linkFrom ? 'Choisir la cible…' : '+ Relation'}
             </button>
-            <input className="w-full rounded border border-slate-300 px-2 py-1 text-sm sm:w-28" placeholder="votre nom"
-              value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (memorise sur ce poste)" />
-            <input className="w-full rounded border border-slate-300 px-2 py-1 text-sm sm:w-44" placeholder="message (pourquoi ?)"
-              value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={readOnly} />
-            <button onClick={() => save('brouillon')} disabled={readOnly || saving}
-              className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-40">
-              Enregistrer
-            </button>
-            <button onClick={() => save('stable')} disabled={readOnly || saving || !!errors.length}
-              className="rounded bg-slate-900 px-3 py-1 text-sm text-white disabled:opacity-40">
-              Stabiliser
-            </button>
-            <button onClick={derive}
-              className="rounded border border-slate-300 px-3 py-1 text-sm">
-              Deriver v{onto.version}→
-            </button>
+            <button onClick={derive} className={action}>Dériver v{onto.version} →</button>
           </div>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2 border border-stone-300 bg-[#fffdf8] px-3 py-2 text-sm">
+          <span className="font-srag text-base italic text-stone-600">Enregistrer sous</span>
+          <input className="w-full rounded-sm border border-stone-300 bg-white px-2 py-1 sm:w-32" placeholder="votre nom"
+            value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (mémorisé sur ce poste)" />
+          <input className="w-full flex-1 rounded-sm border border-stone-300 bg-white px-2 py-1 disabled:bg-stone-100 sm:min-w-[12rem]" placeholder="message : pourquoi cette révision ?"
+            value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={readOnly} />
+          <button onClick={() => save('brouillon')} disabled={readOnly || saving} className={action}>
+            Enregistrer
+          </button>
+          <button onClick={() => save('stable')} disabled={readOnly || saving || !!errors.length}
+            className="min-h-[36px] rounded-sm bg-stone-900 px-3 py-1 text-white hover:bg-stone-700 disabled:opacity-40 sm:min-h-0">
+            Stabiliser
+          </button>
         </div>
 
         {linkFrom && (
@@ -807,10 +807,10 @@ export default function OntologyEditor({
           </p>
         )}
         {message && (
-          <p className="mb-2 rounded bg-slate-100 px-3 py-2 text-sm text-slate-700">{message}</p>
+          <p className="mb-2 rounded bg-stone-100 px-3 py-2 text-sm text-stone-700">{message}</p>
         )}
 
-        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}>
+        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-stone-200 bg-white text-stone-600'}`}>
           <p className="flex-1">
             Vous regardez : <strong>v{onto.version}</strong>,{' '}
             {viewing ? (
@@ -840,18 +840,18 @@ export default function OntologyEditor({
 
         <div className="relative" data-tour="schema">
           <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-            className="w-full rounded-lg border border-slate-200 bg-white" />
-          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-slate-700 shadow-sm">
+            className={`w-full border border-stone-300 bg-[#fffdf8] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
+          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm">
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
               Masquer les classes sans relation
             </label>
-            <button type="button" className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100" onClick={() => fitRef.current()}>
+            <button type="button" className="rounded border border-stone-300 px-2 py-0.5 hover:bg-stone-100" onClick={() => fitRef.current()}>
               Recentrer
             </button>
-            <span className="text-slate-400">Exporter :</span>
+            <span className="text-stone-400">Exporter :</span>
             {(['svg', 'png', 'json'] as const).map((fmt) => (
-              <button key={fmt} type="button" className="rounded border border-slate-300 px-2 py-0.5 uppercase hover:bg-slate-100"
+              <button key={fmt} type="button" className="rounded border border-stone-300 px-2 py-0.5 uppercase hover:bg-stone-100"
                 onClick={() => {
                   const name = `ontologie-v${onto.version}-${stamp()}.${fmt}`
                   if (fmt === 'json') downloadText(JSON.stringify(onto, null, 2), name, 'application/json')
@@ -861,7 +861,7 @@ export default function OntologyEditor({
               </button>
             ))}
           </div>
-          <p className="mt-1 text-xs text-slate-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
+          <p className="mt-1 text-xs text-stone-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
         </div>
 
         {testResult && previousResult && previousOntology && (
@@ -909,13 +909,13 @@ export default function OntologyEditor({
           />
         )}
         {testResult && previousResult && (
-          <p className="mt-2 text-xs text-slate-600">
+          <p className="mt-2 text-xs text-stone-600">
             <span className="font-semibold">Delta : </span>
             entites {previousResult.resultat.entities.length} → {testResult.resultat.entities.length},{' '}
             relations {previousResult.resultat.relations.length} → {testResult.resultat.relations.length},{' '}
             hors domaine {previousResult.resultat.violations_domaine.length} → {testResult.resultat.violations_domaine.length},{' '}
             hors vocabulaire {previousResult.resultat.predicats_hors_ontologie.length} → {testResult.resultat.predicats_hors_ontologie.length}.{' '}
-            <span className="text-slate-500">
+            <span className="text-stone-500">
               Le modele ne rend jamais deux fois exactement la meme extraction : seul un ecart qui persiste
               d&apos;un passage a l&apos;autre est imputable a l&apos;ontologie.
             </span>
@@ -937,9 +937,9 @@ export default function OntologyEditor({
       </div>
 
       <aside className="w-full space-y-4 lg:w-96">
-        <section ref={versionsRef} data-tour="versions" className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-1 text-sm font-semibold">Versions</h3>
-          <p className="mb-3 text-xs text-slate-500">
+        <section ref={versionsRef} data-tour="versions" className={card}>
+          <h3 className={heading}>Versions</h3>
+          <p className="mb-3 text-xs text-stone-500">
             Une version regroupe ses enregistrements successifs. Ouvrez une version pour l&apos;afficher,
             restaurez un enregistrement pour revenir a un etat anterieur.
           </p>
@@ -948,65 +948,65 @@ export default function OntologyEditor({
               const open = v.version === onto.version
               return (
                 <li key={v.version} aria-current={open ? 'true' : undefined}
-                  className={`rounded-md border ${open ? 'border-slate-900' : 'border-slate-200'}`}>
+                  className={`border-l-4 border-y border-r ${open ? 'border-l-stone-900 border-y-stone-300 border-r-stone-300 bg-white' : 'border-l-transparent border-y-stone-200 border-r-stone-200'}`}>
                   <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
-                    <span className="text-sm font-semibold">v{v.version}</span>
+                    <span className="font-srag text-lg font-medium leading-none">v{v.version}</span>
                     <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                      {v.status === 'stable' ? 'stabilisee' : 'brouillon'}
+                      {v.status === 'stable' ? 'stabilisée' : 'brouillon'}
                     </span>
-                    {v.version === latestVersion && <span className={`${pill} bg-slate-100 text-slate-600`}>derniere</span>}
-                    {v.parent && <span className="text-slate-500">derivee de v{v.parent}</span>}
+                    {v.version === latestVersion && <span className={`${pill} bg-stone-100 text-stone-600`}>dernière</span>}
+                    {v.parent && <span className="italic text-stone-500">de v{v.parent}</span>}
                     <span className="ml-auto flex gap-1.5">
-                      {open ? <span className={`${pill} bg-slate-900 text-white`}>ouverte</span> : (
+                      {open ? <span className={`${pill} bg-stone-900 text-white`}>ouverte</span> : (
                         <>
-                          <button type="button" className={action} onClick={() => compare(v.version)}>comparer</button>
-                          <button type="button" className={`${action} border-slate-900 font-medium`} onClick={() => openVersion(v.version)}>ouvrir</button>
+                          <button type="button" className={action} disabled={!!loadingVersion} onClick={() => compare(v.version)}>comparer</button>
+                          <button type="button" className={`${action} border-stone-900 font-medium`} disabled={!!loadingVersion}
+                            onClick={() => openVersion(v.version)}>{loadingVersion === v.version ? '…' : 'ouvrir'}</button>
                         </>
                       )}
                     </span>
                   </div>
-                  {open && (
-                    <div className="max-h-96 overflow-y-auto border-t border-slate-200 px-2 py-2">
-                      {historyLoading && !history.length && <p className="text-slate-500">Chargement des enregistrements…</p>}
-                      {!historyLoading && !history.length && <p className="text-slate-500">Aucun enregistrement.</p>}
-                      <ol className="ml-1.5 space-y-3 border-l border-slate-200">
-                        {history.map((h, i) => {
-                          const shown = h.revision === shownRevision
-                          return (
-                            <li key={h.revision} className="relative pl-4">
-                              <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-slate-900 bg-slate-900' : 'border-slate-400 bg-white'}`} />
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                <span className="font-medium">{h.author || 'anonyme'}</span>
-                                <span className="text-slate-500">{when(h.saved_at)}</span>
-                                {i === 0 && <span className={`${pill} bg-slate-100 text-slate-600`}>dernier</span>}
-                                {shown && <span className={`${pill} bg-slate-900 text-white`}>affiche</span>}
-                                <span className="ml-auto text-slate-400">{h.classes} cl. / {h.relations} rel.</span>
-                              </div>
-                              {h.message && <p className="mt-0.5 text-slate-600">{h.message}</p>}
-                              {!shown && (
-                                <div className="mt-1 flex gap-1.5">
-                                  <button type="button" className={action} onClick={() => compareRevision(h)}>comparer</button>
-                                  <button type="button" className={`${action} border-slate-900 font-medium`} onClick={() => restoreRevision(h)}>restaurer</button>
-                                </div>
-                              )}
-                            </li>
-                          )
-                        })}
-                      </ol>
-                    </div>
-                  )}
                 </li>
               )
             })}
           </ul>
+          <h4 className="mb-1 mt-4 font-srag text-base italic text-stone-600">Enregistrements de v{onto.version}</h4>
+          <div className="max-h-96 text-xs overflow-y-auto border-t border-stone-200 px-2 py-2">
+            {historyLoading && !history.length && <p className="text-stone-500">Chargement des enregistrements…</p>}
+            {!historyLoading && !history.length && <p className="text-stone-500">Aucun enregistrement.</p>}
+            <ol className="ml-1.5 space-y-3 border-l border-stone-200">
+              {history.map((h, i) => {
+                const shown = h.revision === shownRevision
+                return (
+                  <li key={h.revision} className="relative pl-4">
+                    <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-stone-900 bg-stone-900' : 'border-stone-400 bg-white'}`} />
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-medium">{h.author || 'anonyme'}</span>
+                      <span className="text-stone-500">{when(h.saved_at)}</span>
+                      {i === 0 && <span className={`${pill} bg-stone-100 text-stone-600`}>dernier</span>}
+                      {shown && <span className={`${pill} bg-stone-900 text-white`}>affiche</span>}
+                      <span className="ml-auto text-stone-400">{h.classes} cl. / {h.relations} rel.</span>
+                    </div>
+                    {h.message && <p className="mt-0.5 text-stone-600">{h.message}</p>}
+                    {!shown && (
+                      <div className="mt-1 flex gap-1.5">
+                        <button type="button" className={action} onClick={() => compareRevision(h)}>comparer</button>
+                        <button type="button" className={`${action} border-stone-900 font-medium`} onClick={() => restoreRevision(h)}>restaurer</button>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
           {diff && (
-            <div className="mt-3 space-y-2 border-t border-slate-200 pt-2 text-xs">
+            <div className="mt-3 space-y-2 border-t border-stone-200 pt-2 text-xs">
               <p className="flex font-semibold">
                 Differences avec v{compareWith?.version}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
                 <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
               </p>
               {isDiffEmpty(diff) ? (
-                <p className="text-slate-500">Aucune difference.</p>
+                <p className="text-stone-500">Aucune difference.</p>
               ) : (
                 <>
                   {diff.classesAjoutees.map((c) => (
@@ -1016,7 +1016,7 @@ export default function OntologyEditor({
                     <p key={`-${c}`} className="text-red-700">− classe {c}</p>
                   ))}
                   {diff.classesModifiees.map((c) => (
-                    <p key={`~${c.name}`} className="text-slate-700">
+                    <p key={`~${c.name}`} className="text-stone-700">
                       ~ {c.name} : {c.proprietes.join(', ')}
                     </p>
                   ))}
@@ -1027,7 +1027,7 @@ export default function OntologyEditor({
                     <p key={`-r${r}`} className="text-red-700">− relation {r}</p>
                   ))}
                   {diff.relationsModifiees.map((r) => (
-                    <p key={`~r${r.name}`} className="text-slate-700">
+                    <p key={`~r${r.name}`} className="text-stone-700">
                       ~ {r.name} : {r.changements.join(' ; ')}
                     </p>
                   ))}
@@ -1038,15 +1038,15 @@ export default function OntologyEditor({
         </section>
 
         {selectedClass && (
-          <section className="rounded-lg border border-slate-200 bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold">Classe</h3>
+          <section className={card}>
+            <h3 className={heading}>Classe</h3>
             <input
-              className="mb-2 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              className="mb-2 w-full rounded border border-stone-300 px-2 py-1 text-sm"
               value={selectedClass.name} disabled={readOnly}
               onChange={(e) => renameClass(selectedClass.name, e.target.value)}
             />
             <textarea
-              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-sm"
               rows={3} placeholder="Description" disabled={readOnly}
               value={selectedClass.description ?? ''}
               onChange={(e) =>
@@ -1057,27 +1057,27 @@ export default function OntologyEditor({
               }
             />
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-xs font-semibold uppercase text-slate-500">Proprietes</h4>
+              <h4 className="text-xs font-semibold uppercase text-stone-500">Proprietes</h4>
               <button onClick={() => addProperty(selectedClass.name)} disabled={readOnly}
                 className="text-xs underline disabled:opacity-40">ajouter</button>
             </div>
             <ul className="space-y-2">
               {selectedClass.properties.map((p, i) => (
-                <li key={i} className="rounded border border-slate-100 p-2">
+                <li key={i} className="rounded border border-stone-100 p-2">
                   <div className="flex items-center gap-2">
                     <input
-                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
                       value={p.name} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { name: e.target.value })}
                     />
                     <select
-                      className="rounded border border-slate-300 px-1 py-1 text-xs"
+                      className="rounded border border-stone-300 px-1 py-1 text-xs"
                       value={p.type} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { type: e.target.value as PropertyType })}>
                       {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                     <select
-                      className="rounded border border-slate-300 px-1 py-1 text-xs"
+                      className="rounded border border-stone-300 px-1 py-1 text-xs"
                       title="Qui renseigne cette propriete : le modele (extraction), le manifeste du corpus, ou un alignement sur un thesaurus"
                       value={p.source ?? 'extraction'} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { source: e.target.value as OntologyProperty['source'] })}>
@@ -1096,7 +1096,7 @@ export default function OntologyEditor({
                   </div>
                   {p.type === 'enum' && (
                     <input
-                      className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-xs"
                       placeholder="valeurs possibles, separees par des virgules"
                       value={(p.valeurs ?? []).join(', ')} disabled={readOnly}
                       onChange={(e) =>
@@ -1106,7 +1106,7 @@ export default function OntologyEditor({
                       }
                     />
                   )}
-                  {p.note && <p className="mt-1 text-[11px] text-slate-500">{p.note}</p>}
+                  {p.note && <p className="mt-1 text-[11px] text-stone-500">{p.note}</p>}
                 </li>
               ))}
             </ul>
@@ -1118,22 +1118,22 @@ export default function OntologyEditor({
         )}
 
         {selectedRel && (
-          <section className="rounded-lg border border-slate-200 bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold">Relation</h3>
+          <section className={card}>
+            <h3 className={heading}>Relation</h3>
             <input
-              className="mb-2 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              className="mb-2 w-full rounded border border-stone-300 px-2 py-1 text-sm"
               value={selectedRel.name} disabled={readOnly}
               onChange={(e) => renameRelation(selectedRel.name, e.target.value)}
             />
             <input
-              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-sm"
               placeholder="relation inverse (ex. est_realise_par)" value={selectedRel.inverse ?? ''} disabled={readOnly}
               onChange={(e) => updateRelation(selectedRel.name, { inverse: predicateName(e.target.value) })}
             />
 
             {(['domain', 'range'] as const).map((slot) => (
               <div key={slot} className="mb-3">
-                <h4 className="mb-1 text-xs font-semibold uppercase text-slate-500">
+                <h4 className="mb-1 text-xs font-semibold uppercase text-stone-500">
                   {slot === 'domain' ? 'Depuis (domaine)' : 'Vers (codomaine)'}
                 </h4>
                 <div className="flex flex-wrap gap-1">
@@ -1143,7 +1143,7 @@ export default function OntologyEditor({
                       <button key={cls} disabled={readOnly}
                         onClick={() => toggleRelationClass(selectedRel.name, slot, cls)}
                         className={`rounded-full border px-2 py-0.5 text-xs disabled:opacity-40 ${
-                          on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-600'
+                          on ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-600'
                         }`}>
                         {cls}
                       </button>
@@ -1153,28 +1153,28 @@ export default function OntologyEditor({
               </div>
             ))}
 
-            <label className="mb-3 flex items-center gap-2 text-xs text-slate-700">
+            <label className="mb-3 flex items-center gap-2 text-xs text-stone-700">
               <input type="checkbox" disabled={readOnly} checked={!!selectedRel.bidirectionnel}
                 onChange={(e) => updateRelation(selectedRel.name, { bidirectionnel: e.target.checked })} />
               bidirectionnelle (les deux sens sont possibles)
             </label>
 
             <textarea
-              className="mb-3 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-xs"
               rows={2} placeholder="Exemple donne au modele (facultatif)" disabled={readOnly}
               value={selectedRel.exemple ?? ''}
               onChange={(e) => updateRelation(selectedRel.name, { exemple: e.target.value })}
             />
 
             <div className="mb-1 flex items-center justify-between">
-              <h4 className="text-xs font-semibold uppercase text-slate-500">Proprietes de la relation</h4>
+              <h4 className="text-xs font-semibold uppercase text-stone-500">Proprietes de la relation</h4>
               <button onClick={() => addRelationProperty(selectedRel.name)} disabled={readOnly}
                 className="text-xs underline disabled:opacity-40">ajouter</button>
             </div>
             <ul className="mb-2 space-y-1">
               {(selectedRel.properties ?? []).map((p, i) => (
                 <li key={i} className="flex items-center gap-2">
-                  <input className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                  <input className="flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
                     value={p.name} disabled={readOnly}
                     onChange={(e) => updateRelationProperty(selectedRel.name, i, { name: e.target.value })} />
                   <button disabled={readOnly}
@@ -1188,7 +1188,7 @@ export default function OntologyEditor({
                 </li>
               ))}
             </ul>
-            {selectedRel.note && <p className="mb-2 text-[11px] text-slate-500">{selectedRel.note}</p>}
+            {selectedRel.note && <p className="mb-2 text-[11px] text-stone-500">{selectedRel.note}</p>}
             <button onClick={() => deleteRelation(selectedRel.name)} disabled={readOnly}
               className="text-xs text-red-700 underline disabled:opacity-40">
               Supprimer cette relation
@@ -1196,52 +1196,52 @@ export default function OntologyEditor({
           </section>
         )}
 
-        <section ref={testRef} data-tour="test" className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-1 text-sm font-semibold">Tester sur un extrait</h3>
-          <p className="mb-2 text-xs text-slate-500">
+        <section ref={testRef} data-tour="test" className={card}>
+          <h3 className={heading}>Tester sur un extrait</h3>
+          <p className="mb-2 text-xs text-stone-500">
             Envoie l&apos;ontologie affichee (meme non enregistree) au modele sur un passage
             reel du corpus, et montre ce qu&apos;il en extrait. Rien n&apos;est ecrit en base.
           </p>
           <div className="mb-2 flex gap-2">
-            <select className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+            <select className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
               value={sampleSlug} onChange={(e) => setSampleSlug(e.target.value)} disabled={!samples.length}>
               {!samples.length && <option value="">aucun document disponible</option>}
               {samples.map((d) => <option key={d.slug} value={d.slug}>{d.titre} ({d.chunks} chunks)</option>)}
             </select>
-            <select className="rounded border border-slate-300 px-1 py-1 text-xs" value={maxChunks}
+            <select className="rounded border border-stone-300 px-1 py-1 text-xs" value={maxChunks}
               onChange={(e) => setMaxChunks(Number(e.target.value))}>
               {[1, 2, 3].map((n) => <option key={n} value={n}>{n} chunk{n > 1 ? 's' : ''}</option>)}
             </select>
           </div>
-          <p className="mb-2 text-[11px] text-slate-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
+          <p className="mb-2 text-[11px] text-stone-500">Ce document et ce nombre de chunks servent aussi a l&apos;evaluation.</p>
           <button onClick={() => runTest()} disabled={testing || !sampleSlug || !!errors.length}
-            className="w-full rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
+            className="w-full rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
             {testing ? 'Extraction en cours… (30 s a 2 min)' : 'Lancer le test'}
           </button>
           {testError && <p className="mt-2 text-xs text-red-700">{testError}</p>}
 
           {testResult && (
             <div className="mt-3 space-y-2 text-xs">
-              <p className="text-slate-600">
+              <p className="text-stone-600">
                 {testResult.resultat.entities.length} entites, {testResult.resultat.relations.length} relations —{' '}
                 {testResult.modele}, {testResult.duree_s} s
                 {testResult.carbone.kgCO2eq != null && <>, {(testResult.carbone.kgCO2eq * 1000).toFixed(2)} g CO₂eq</>}
               </p>
               {testResult.questions && (
-                <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-2">
-                  <p className="text-slate-600">
+                <div className="space-y-2 rounded border border-stone-200 bg-stone-50 p-2">
+                  <p className="text-stone-600">
                     <span className="font-semibold">GraphRAG sur l&apos;extrait</span> — index {testResult.questions.duree_s} s,{' '}
                     {((testResult.questions.index_kgCO2eq + testResult.questions.requetes_kgCO2eq) * 1000).toFixed(2)} g CO₂eq
                   </p>
                   {testResult.questions.par_question.map((pq) => {
                     const q = questions.find((x) => x.id === pq.id)
                     return (
-                      <div key={pq.id} className="rounded border border-slate-200 bg-white p-2">
+                      <div key={pq.id} className="rounded border border-stone-200 bg-white p-2">
                         <p className="font-semibold">{pq.id} — {q?.question}</p>
                         {pq.erreur ? <p className="text-red-700">{pq.erreur}</p> : (
                           <>
-                            <p className={`whitespace-pre-wrap ${pq.insuffisant ? 'text-amber-700' : 'text-slate-700'}`}>{pq.reponse}</p>
-                            <p className="mt-1 text-slate-500">
+                            <p className={`whitespace-pre-wrap ${pq.insuffisant ? 'text-amber-700' : 'text-stone-700'}`}>{pq.reponse}</p>
+                            <p className="mt-1 text-stone-500">
                               {pq.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
                               {pq.reference_disponible
                                 ? <>lexical {pq.lexical ?? '·'} · semantique {pq.semantique ?? '·'} · verbatims : {pq.verbatims_dans_passage}/{pq.verbatims_attendus} dans le passage, {pq.verbatims_dans_reponse}/{pq.verbatims_attendus} dans la reponse</>
@@ -1249,7 +1249,7 @@ export default function OntologyEditor({
                             </p>
                             {q && pq.reponse && (
                               <button onClick={() => patchQuestion(q.id, { reponse_attendue: pq.reponse ?? '' })}
-                                className="mt-1 rounded border border-slate-300 px-2 py-0.5 text-[11px]">
+                                className="mt-1 rounded border border-stone-300 px-2 py-0.5 text-[11px]">
                                 Copier comme reference
                               </button>
                             )}
@@ -1264,7 +1264,7 @@ export default function OntologyEditor({
                 <span className="font-semibold">Par classe : </span>
                 {Object.entries(testResult.resultat.par_classe).map(([k, v]) => (
                   <span key={k} className="mr-2 inline-block rounded px-1"
-                    style={{ backgroundColor: colors[onto.classes.find((c) => c.name.toUpperCase() === k.toUpperCase())?.name ?? ''] ?? '#e2e8f0' }}>
+                    style={{ backgroundColor: colors[onto.classes.find((c) => c.name.toUpperCase() === k.toUpperCase())?.name ?? ''] ?? '#e7e5e4' }}>
                     {k} {v}
                   </span>
                 ))}
@@ -1272,7 +1272,7 @@ export default function OntologyEditor({
               <div>
                 <span className="font-semibold">Par predicat : </span>
                 {Object.entries(testResult.resultat.par_predicat).map(([k, v]) => (
-                  <span key={k} className="mr-2 inline-block rounded bg-slate-100 px-1">{k} {v}</span>
+                  <span key={k} className="mr-2 inline-block rounded bg-stone-100 px-1">{k} {v}</span>
                 ))}
               </div>
               {!!testResult.resultat.classes_hors_ontologie.length && (
@@ -1297,28 +1297,28 @@ export default function OntologyEditor({
                 <p className="text-emerald-700">✓ extraction entierement conforme a l&apos;ontologie</p>
               )}
               <details>
-                <summary className="cursor-pointer text-slate-600">Liste des relations (le graphe est sous le canevas)</summary>
-                <ul className="mt-1 max-h-48 overflow-auto rounded bg-slate-50 p-2">
+                <summary className="cursor-pointer text-stone-600">Liste des relations (le graphe est sous le canevas)</summary>
+                <ul className="mt-1 max-h-48 overflow-auto rounded bg-stone-50 p-2">
                   {testResult.resultat.relations.map((r, i) => (
                     <li key={i} className="mb-1">
-                      <span className="font-medium">{r.source}</span> —<span className="text-slate-500">{r.type || '?'}</span>→{' '}
+                      <span className="font-medium">{r.source}</span> —<span className="text-stone-500">{r.type || '?'}</span>→{' '}
                       <span className="font-medium">{r.target}</span>
-                      <span className="block text-[11px] text-slate-500">{r.description}</span>
+                      <span className="block text-[11px] text-stone-500">{r.description}</span>
                     </li>
                   ))}
                 </ul>
               </details>
               <details>
-                <summary className="cursor-pointer text-slate-600">Ce que recoit exactement le modele (prompt)</summary>
-                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-[11px]">{testResult.prompt}</pre>
+                <summary className="cursor-pointer text-stone-600">Ce que recoit exactement le modele (prompt)</summary>
+                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-stone-50 p-2 text-[11px]">{testResult.prompt}</pre>
               </details>
             </div>
           )}
         </section>
 
-        <section ref={evalRef} data-tour="evaluations" className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-1 text-sm font-semibold">Evaluation de la v{onto.version}</h3>
-          <p className="mb-2 text-xs text-slate-500">
+        <section ref={evalRef} data-tour="evaluations" className={card}>
+          <h3 className={heading}>Evaluation de la v{onto.version}</h3>
+          <p className="mb-2 text-xs text-stone-500">
             Plusieurs passages sur le meme extrait, agreges par revision : seul un ecart qui se repete est
             imputable a l&apos;ontologie, pas au modele.
           </p>
@@ -1328,7 +1328,7 @@ export default function OntologyEditor({
             const requetes = 3 * (selectedQ.length ? 15 + 2 * selectedQ.length : 2)
             const Row = ({ ok, label, hint, action, onAction }: { ok: boolean | null; label: string; hint?: string; action?: string; onAction?: () => void }) => (
               <li className="flex items-start gap-1.5">
-                <span className={ok === true ? 'text-emerald-700' : ok === false ? 'text-red-700' : 'text-slate-400'}>{ok === true ? '✓' : ok === false ? '✗' : '○'}</span>
+                <span className={ok === true ? 'text-emerald-700' : ok === false ? 'text-red-700' : 'text-stone-400'}>{ok === true ? '✓' : ok === false ? '✗' : '○'}</span>
                 <span className="flex-1">
                   <span className="font-semibold">{label}</span>{hint && <> — {hint}</>}
                   {action && <> <button onClick={onAction} className="underline">{action}</button></>}
@@ -1337,7 +1337,7 @@ export default function OntologyEditor({
             )
             return (
               <>
-                <ul className="mb-2 space-y-1 text-xs text-slate-700">
+                <ul className="mb-2 space-y-1 text-xs text-stone-700">
                   <Row ok={!!onto.revision} label="Revision enregistree"
                     hint={onto.revision ? `${onto.author || 'anonyme'}, ${onto.revision.slice(0, 15)}` : "enregistrez le brouillon (barre du haut) : une mesure se rattache a une revision"} />
                   <Row ok={!!sampleSlug} label="Extrait choisi"
@@ -1348,13 +1348,13 @@ export default function OntologyEditor({
                     action="choisir" onAction={() => scrollTo(questionsRef)} />
                 </ul>
                 {onto.revision && sampleSlug && (
-                  <p className="mb-2 text-xs text-slate-500">
+                  <p className="mb-2 text-xs text-stone-500">
                     3 passages sur <em>{doc}</em> ({maxChunks} chunk{maxChunks > 1 ? 's' : ''})
                     {selectedQ.length ? `, questions ${selectedQ.join(' et ')}` : ''} — ≈ {minutes} min, ~{requetes} requetes au modele.
                   </p>
                 )}
                 <button onClick={() => evaluate(3)} disabled={!onto.revision || !sampleSlug || evaluating > 0 || testing}
-                  className="mb-2 w-full rounded border border-slate-900 px-3 py-1.5 text-sm disabled:opacity-40">
+                  className="mb-2 w-full rounded border border-stone-900 px-3 py-1.5 text-sm disabled:opacity-40">
                   {evaluating ? `Passage ${evaluating} / ${evalTotal} — extraction${selectedQ.length ? ', index GraphRAG et questions' : ''}…` : 'Lancer l\'evaluation (3 passages)'}
                 </button>
               </>
@@ -1362,7 +1362,7 @@ export default function OntologyEditor({
           })()}
           {!!evaluations.length && (
             <table className="w-full text-[11px]">
-              <thead><tr className="text-left text-slate-500"><th>revision</th><th>pass.</th><th>conf.</th><th>ent.</th><th>rel.</th><th>viol.</th><th>gCO₂</th><th>lex.</th><th>sem.</th><th>insuf.</th></tr></thead>
+              <thead><tr className="text-left text-stone-500"><th>revision</th><th>pass.</th><th>conf.</th><th>ent.</th><th>rel.</th><th>viol.</th><th>gCO₂</th><th>lex.</th><th>sem.</th><th>insuf.</th></tr></thead>
               <tbody>
                 {evaluations.map((a) => (
                   <tr key={a.revision} className={a.revision === onto.revision ? 'font-semibold' : ''}>
@@ -1379,7 +1379,7 @@ export default function OntologyEditor({
           )}
           {evaluations.some((a) => a.questions && Object.keys(a.questions).length) && (
             <table className="mt-2 w-full text-[11px]">
-              <thead><tr className="text-left text-slate-500"><th>question</th>
+              <thead><tr className="text-left text-stone-500"><th>question</th>
                 {evaluations.map((a) => <th key={a.revision} title={a.revision}>{a.revision.slice(0, 15)}</th>)}</tr></thead>
               <tbody>
                 {questions.map((q) => (
@@ -1398,44 +1398,44 @@ export default function OntologyEditor({
           )}
         </section>
 
-        <section ref={questionsRef} className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="mb-1 text-sm font-semibold">Questions de recherche</h3>
-          <p className="mb-2 text-xs text-slate-500">
+        <section ref={questionsRef} className={card}>
+          <h3 className={heading}>Questions de recherche</h3>
+          <p className="mb-2 text-xs text-stone-500">
             Jeu de test partage par toutes les versions. Cochez les questions a poser au GraphRAG : elles seront
             incluses dans le prochain test et dans la prochaine evaluation. La reponse attendue et les verbatims
             servent de reference.
           </p>
-          <p className="mb-2 text-[11px] text-slate-600">
+          <p className="mb-2 text-[11px] text-stone-600">
             {selectedQ.length ? `${selectedQ.length} question(s) selectionnee(s) pour l'evaluation` : 'Aucune question selectionnee'}
             {' '}<button onClick={() => scrollTo(evalRef)} className="underline">↑ lancer l&apos;evaluation</button>
           </p>
           <div className="space-y-3">
             {questions.map((q) => (
-              <div key={q.id} className="rounded border border-slate-200 p-2 text-xs">
+              <div key={q.id} className="rounded border border-stone-200 p-2 text-xs">
                 <div className="flex items-start gap-2">
                   <input type="checkbox" checked={selectedQ.includes(q.id)} className="mt-1"
                     onChange={(e) => setSelectedQ((s) => (e.target.checked ? [...s, q.id] : s.filter((x) => x !== q.id)))} />
-                  <textarea value={q.question} rows={2} className="flex-1 rounded border border-slate-200 px-1 py-0.5"
+                  <textarea value={q.question} rows={2} className="flex-1 rounded border border-stone-200 px-1 py-0.5"
                     onChange={(e) => patchQuestion(q.id, { question: e.target.value })} />
-                  <button onClick={() => setQuestions((qs) => qs.filter((x) => x.id !== q.id))} className="text-slate-400" title="Supprimer">✕</button>
+                  <button onClick={() => setQuestions((qs) => qs.filter((x) => x.id !== q.id))} className="text-stone-400" title="Supprimer">✕</button>
                 </div>
                 <textarea value={q.reponse_attendue} rows={3} placeholder="Reponse attendue (reference)"
-                  className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5"
+                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
                   onChange={(e) => patchQuestion(q.id, { reponse_attendue: e.target.value })} />
                 <textarea value={q.verbatims.join('\n')} rows={2} placeholder="Verbatims attendus, un par ligne"
-                  className="mt-1 w-full rounded border border-slate-200 px-1 py-0.5"
+                  className="mt-1 w-full rounded border border-stone-200 px-1 py-0.5"
                   onChange={(e) => patchQuestion(q.id, { verbatims: e.target.value.split('\n') })} />
                 {(() => {
                   const last = lastAnswer(q.id)
-                  if (!last) return <p className="mt-1 text-[10px] text-slate-400">Pas encore de reponse du GraphRAG : cochez la question puis lancez un test ou une evaluation.</p>
+                  if (!last) return <p className="mt-1 text-[10px] text-stone-400">Pas encore de reponse du GraphRAG : cochez la question puis lancez un test ou une evaluation.</p>
                   const sc = last.score
                   return (
-                    <div className="mt-1 rounded border border-slate-200 bg-slate-50 p-1.5">
-                      <p className="text-[10px] text-slate-500">Reponse du GraphRAG ({last.origine})</p>
+                    <div className="mt-1 rounded border border-stone-200 bg-stone-50 p-1.5">
+                      <p className="text-[10px] text-stone-500">Reponse du GraphRAG ({last.origine})</p>
                       {sc.erreur ? <p className="text-red-700">{sc.erreur}</p> : (
                         <>
-                          <p className={`whitespace-pre-wrap ${sc.insuffisant ? 'text-amber-700' : 'text-slate-700'}`}>{sc.reponse}</p>
-                          <p className="mt-1 text-[10px] text-slate-500">
+                          <p className={`whitespace-pre-wrap ${sc.insuffisant ? 'text-amber-700' : 'text-stone-700'}`}>{sc.reponse}</p>
+                          <p className="mt-1 text-[10px] text-stone-500">
                             {sc.insuffisant && <span className="mr-2 text-amber-700">insuffisant</span>}
                             {sc.reference_disponible
                               ? <>lexical {sc.lexical ?? '·'} · semantique {sc.semantique ?? '·'} · verbatims {sc.verbatims_dans_reponse}/{sc.verbatims_attendus} dans la reponse</>
@@ -1443,7 +1443,7 @@ export default function OntologyEditor({
                           </p>
                           {!!sc.reponse && (
                             <button onClick={() => patchQuestion(q.id, { reponse_attendue: sc.reponse ?? '' })}
-                              className="mt-1 rounded border border-slate-300 px-2 py-0.5 text-[10px]">Copier comme reference</button>
+                              className="mt-1 rounded border border-stone-300 px-2 py-0.5 text-[10px]">Copier comme reference</button>
                           )}
                         </>
                       )}
@@ -1455,13 +1455,13 @@ export default function OntologyEditor({
           </div>
           <div className="mt-2 flex gap-2">
             <button onClick={() => setQuestions((qs) => [...qs, { id: `q${qs.length + 1}`, question: '', reponse_attendue: '', verbatims: [] }])}
-              className="rounded border border-slate-300 px-2 py-1 text-xs">+ question</button>
+              className="rounded border border-stone-300 px-2 py-1 text-xs">+ question</button>
             <button onClick={saveQuestions} disabled={savingQuestions || !questions.length}
-              className="flex-1 rounded border border-slate-900 px-2 py-1 text-xs disabled:opacity-40">
+              className="flex-1 rounded border border-stone-900 px-2 py-1 text-xs disabled:opacity-40">
               {savingQuestions ? 'Enregistrement…' : 'Enregistrer le jeu de questions'}
             </button>
           </div>
-          {questionsRevision && <p className="mt-1 text-[10px] text-slate-400">revision {questionsRevision}</p>}
+          {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
         </section>
       </aside>
     </div>
