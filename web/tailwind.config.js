@@ -18,6 +18,20 @@ module.exports = {
     },
     extend: {
       colors: {
+        // Palette de la page Ontologie, pilotee par le theme (voir globals.css).
+        stone: {
+          50: 'rgb(var(--stone-50) / <alpha-value>)',
+          100: 'rgb(var(--stone-100) / <alpha-value>)',
+          200: 'rgb(var(--stone-200) / <alpha-value>)',
+          300: 'rgb(var(--stone-300) / <alpha-value>)',
+          400: 'rgb(var(--stone-400) / <alpha-value>)',
+          500: 'rgb(var(--stone-500) / <alpha-value>)',
+          600: 'rgb(var(--stone-600) / <alpha-value>)',
+          700: 'rgb(var(--stone-700) / <alpha-value>)',
+          800: 'rgb(var(--stone-800) / <alpha-value>)',
+          900: 'rgb(var(--stone-900) / <alpha-value>)',
+          950: 'rgb(var(--stone-950) / <alpha-value>)',
+        },
         'srag-dark': '#0a0a0a',
         'srag-light': '#f5f5f5',
         'srag-accent': '#7dd3fc',

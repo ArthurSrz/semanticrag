@@ -145,7 +145,7 @@ export default function ExtractionPreview({
   const undeclared = nodes.filter((n) => !n.declared).length
 
   return (
-    <section className="mt-4 rounded-lg border border-stone-200 bg-white">
+    <section className="mt-4 rounded-lg border border-stone-200 bg-[var(--field)]">
       <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2 text-xs">
         <span className="font-semibold text-stone-900">{title}</span>
         <span className="text-stone-500">{nodes.length} entites, {links.length} relations</span>

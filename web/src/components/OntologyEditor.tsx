@@ -298,16 +298,16 @@ export default function OntologyEditor({
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
   }
   const pill = 'rounded-sm px-1.5 py-0.5 text-[11px] font-medium tracking-wide'
-  const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-white px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
+  const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
   // Cartes "papier" et titres en serif : la page se lit comme un cahier d'analyse.
   const B = mode === 'construire' ? '' : 'hidden'
   const E = mode === 'evaluer' ? '' : 'hidden'
   // Fenetre d'edition d'une classe ou d'une relation : dans l'espace du schema, a droite.
   const editWin = 'absolute right-2 top-12 z-10 max-h-[calc(100%-5.5rem)] w-[min(23rem,calc(100%-1rem))] overflow-y-auto '
-    + 'border border-stone-400 border-t-4 border-t-stone-900 bg-[#fffdf8] p-4 shadow-xl'
+    + 'border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 shadow-xl'
   const editHead = 'mb-3 flex items-center gap-2 border-b border-stone-200 pb-2'
   const editLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500'
-  const card = 'border border-stone-300 bg-[#fffdf8] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
+  const card = 'border border-stone-300 bg-[var(--card)] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
   const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
   const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
@@ -793,7 +793,7 @@ export default function OntologyEditor({
     const linkG = g.append('g')
     const linkPath = linkG.selectAll('path').data(links).join('path').attr('class', 'rel')
       .attr('fill', 'none')
-      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#a8a29e'))
+      .style('stroke', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : '#a8a29e'))
       .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
       .attr('marker-end', 'url(#arrow)')
       .style('cursor', 'pointer')
@@ -801,10 +801,10 @@ export default function OntologyEditor({
 
     const linkLabel = linkG.selectAll('text').data(links).join('text').attr('class', 'rellabel')
       .text((d) => d.relation.name)
-      .attr('font-size', 10).attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
+      .attr('font-size', 10).style('fill', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : 'rgb(var(--stone-600))'))
       .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
       // Halo de la couleur du fond : le libelle reste lisible sur son trait.
-      .attr('paint-order', 'stroke').attr('stroke', '#fffdf8').attr('stroke-width', 4)
+      .attr('paint-order', 'stroke').style('stroke', 'var(--card)').attr('stroke-width', 4)
       .attr('text-anchor', 'middle').style('pointer-events', 'none')
 
     const nodeG = g.append('g').selectAll('g').data(nodes).join('g').attr('class', 'cls')
@@ -839,8 +839,8 @@ export default function OntologyEditor({
     nodeG.append('circle')
       .attr('r', R)
       .attr('fill', (d) => colors[d.name] ?? '#d6d3d1')
-      .attr('stroke', (d) =>
-        d.name === selected ? '#1c1917' : d.name === linkFrom ? '#f59e0b' : '#fff')
+      .style('stroke', (d) =>
+        d.name === selected ? 'rgb(var(--stone-900))' : d.name === linkFrom ? '#f59e0b' : 'var(--card)')
       .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
       .attr('opacity', 0.9)
 
@@ -892,13 +892,13 @@ export default function OntologyEditor({
     svg.selectAll<SVGGElement, SimClass>('g.cls')
       .style('cursor', pickSource || linkFrom ? 'crosshair' : 'grab')
       .select('circle')
-      .attr('stroke', (d) => (d.name === selected ? '#1c1917' : d.name === linkFrom ? '#f59e0b' : '#fff'))
+      .attr('stroke', (d) => (d.name === selected ? 'rgb(var(--stone-900))' : d.name === linkFrom ? '#f59e0b' : 'var(--card)'))
       .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
     svg.selectAll<SVGPathElement, SimLink>('path.rel')
-      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#a8a29e'))
+      .style('stroke', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : '#a8a29e'))
       .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
     svg.selectAll<SVGTextElement, SimLink>('text.rellabel')
-      .attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
+      .style('fill', (d) => (d.relation.name === selectedRelation ? 'rgb(var(--stone-900))' : 'rgb(var(--stone-600))'))
       .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
   }, [selected, selectedRelation, linkFrom, pickSource, shape, hideOrphans])
 
@@ -957,18 +957,18 @@ export default function OntologyEditor({
               {saveOpen && (
                 <form role="dialog" aria-label="Enregistrer cette ontologie"
                   onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save('brouillon') }}
-                  className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[#fffdf8] p-4 text-sm shadow-xl">
+                  className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 text-sm shadow-xl">
                   <label className={editLabel} htmlFor="save-message">Pourquoi cette révision ?</label>
                   <textarea id="save-message" autoFocus required rows={3} value={commitMessage}
                     onChange={(e) => setCommitMessage(e.target.value)} placeholder="Ce qui change, et pourquoi"
                     onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit() }}
-                    className="mb-3 w-full rounded-sm border border-stone-300 bg-white px-2 py-1" />
+                    className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
                   <label className={editLabel} htmlFor="save-author">Votre nom</label>
                   <input id="save-author" value={author} onChange={(e) => rememberAuthor(e.target.value)} placeholder="mémorisé sur ce poste"
-                    className="mb-3 w-full rounded-sm border border-stone-300 bg-white px-2 py-1" />
+                    className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="submit" disabled={!commitMessage.trim()}
-                      className="rounded-sm bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
+                      className="rounded-sm bg-stone-900 px-3 py-1.5 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
                     <button type="button" disabled={!commitMessage.trim() || !!errors.length}
                       title={errors.length ? 'Corrigez les erreurs du schéma avant de stabiliser' : 'Fige cette version : elle ne pourra plus être modifiée'}
                       onClick={() => { setSaveOpen(false); save('stable') }} className={action}>Stabiliser</button>
@@ -991,7 +991,7 @@ export default function OntologyEditor({
           <p className="mb-2 rounded bg-stone-100 px-3 py-2 text-sm text-stone-700">{message}</p>
         )}
 
-        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-stone-200 bg-white text-stone-600'}`}>
+        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-stone-200 bg-[var(--field)] text-stone-600'}`}>
           <p className="flex-1">
             Vous regardez : <strong>{titleOf(onto.version)}</strong>,{' '}
             {viewing ? (
@@ -1009,11 +1009,11 @@ export default function OntologyEditor({
           </p>
           <div className="flex shrink-0 gap-2 text-xs">
             {viewing && (
-              <button type="button" className={`${action} border-amber-300 bg-white hover:bg-amber-100`} onClick={() => openVersion(onto.version)}>
+              <button type="button" className={`${action} border-amber-300 bg-[var(--field)] hover:bg-amber-100`} onClick={() => openVersion(onto.version)}>
                 Revenir au dernier
               </button>
             )}
-            <button type="button" className={`${action} bg-white lg:hidden`} onClick={() => scrollTo(versionsRef)}>
+            <button type="button" className={`${action} bg-[var(--field)] lg:hidden`} onClick={() => scrollTo(versionsRef)}>
               Voir les versions
             </button>
           </div>
@@ -1021,8 +1021,8 @@ export default function OntologyEditor({
 
         <div className={`relative ${B}`} data-tour="schema">
           <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-            className={`w-full border border-stone-300 bg-[#fffdf8] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
-          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-white/90 px-2 py-1 text-xs text-stone-700 shadow-sm">
+            className={`w-full border border-stone-300 bg-[var(--card)] transition-opacity ${loadingVersion ? 'opacity-40' : ''}`} />
+          <div className="absolute right-2 top-2 flex flex-wrap items-center gap-2 rounded bg-[var(--field)] px-2 py-1 text-xs text-stone-700 shadow-sm">
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={hideOrphans} onChange={(e) => setHideOrphans(e.target.checked)} />
               Masquer les classes sans relation
@@ -1163,7 +1163,7 @@ export default function OntologyEditor({
                       <button key={cls} disabled={readOnly}
                         onClick={() => toggleRelationClass(selectedRel.name, slot, cls)}
                         className={`rounded-full border px-3 py-1 text-sm disabled:opacity-40 ${
-                          on ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-600'
+                          on ? 'border-stone-900 bg-stone-900 text-[var(--on-ink)]' : 'border-stone-300 text-stone-600'
                         }`}>
                         {cls}
                       </button>
@@ -1221,7 +1221,7 @@ export default function OntologyEditor({
           <div className="absolute left-2 top-2 flex flex-col gap-1.5 text-sm" data-tour="edition">
             <button type="button" onClick={() => { cancelLink(); addClass() }} disabled={readOnly}
               title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
-              className="flex items-center gap-2 rounded-sm border border-stone-300 bg-white/95 px-3 py-1.5 shadow-sm hover:border-stone-500 disabled:opacity-40">
+              className="flex items-center gap-2 rounded-sm border border-stone-300 bg-[var(--field)] px-3 py-1.5 shadow-sm hover:border-stone-500 disabled:opacity-40">
               <span aria-hidden className="inline-block h-3.5 w-3.5 rounded-full border-2 border-stone-700" />Classe
             </button>
             <button type="button" disabled={readOnly || onto.classes.length < 2} aria-pressed={pickSource || !!linkFrom}
@@ -1231,7 +1231,7 @@ export default function OntologyEditor({
                 if (selected) setLinkFrom(selected); else setPickSource(true)
               }}
               title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
-              className={`flex items-center gap-2 rounded-sm border px-3 py-1.5 shadow-sm disabled:opacity-40 ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-stone-300 bg-white/95 hover:border-stone-500'}`}>
+              className={`flex items-center gap-2 rounded-sm border px-3 py-1.5 shadow-sm disabled:opacity-40 ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-stone-300 bg-[var(--field)] hover:border-stone-500'}`}>
               <span aria-hidden className="text-base leading-none">↗</span>Relation
             </button>
           </div>
@@ -1358,7 +1358,7 @@ export default function OntologyEditor({
               const open = v.version === onto.version
               return (
                 <li key={v.version} aria-current={open ? 'true' : undefined}
-                  className={`border-l-4 border-y border-r ${open ? 'border-l-stone-900 border-y-stone-300 border-r-stone-300 bg-white' : 'border-l-transparent border-y-stone-200 border-r-stone-200'}`}>
+                  className={`border-l-4 border-y border-r ${open ? 'border-l-stone-900 border-y-stone-300 border-r-stone-300 bg-[var(--field)]' : 'border-l-transparent border-y-stone-200 border-r-stone-200'}`}>
                   <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
                     <span className="font-srag text-lg font-medium leading-none">{titleOf(v.version)}</span>
                     <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
@@ -1367,7 +1367,7 @@ export default function OntologyEditor({
                     {v.version === latestVersion && <span className={`${pill} bg-stone-100 text-stone-600`}>dernière</span>}
                     {v.parent && <span className="italic text-stone-500">de v{v.parent}</span>}
                     <span className="ml-auto flex gap-1.5">
-                      {open ? <span className={`${pill} bg-stone-900 text-white`}>ouverte</span> : (
+                      {open ? <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>ouverte</span> : (
                         <>
                           <button type="button" className={action} disabled={!!loadingVersion} onClick={() => compare(v.version)}>comparer</button>
                           <button type="button" className={`${action} border-stone-900 font-medium`} disabled={!!loadingVersion}
@@ -1389,12 +1389,12 @@ export default function OntologyEditor({
                 const shown = h.revision === shownRevision
                 return (
                   <li key={h.revision} className="relative pl-4">
-                    <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-stone-900 bg-stone-900' : 'border-stone-400 bg-white'}`} />
+                    <span aria-hidden className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 ${shown ? 'border-stone-900 bg-stone-900' : 'border-stone-400 bg-[var(--field)]'}`} />
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="font-medium">{h.author || 'anonyme'}</span>
                       <span className="text-stone-500">{when(h.saved_at)}</span>
                       {i === 0 && <span className={`${pill} bg-stone-100 text-stone-600`}>dernier</span>}
-                      {shown && <span className={`${pill} bg-stone-900 text-white`}>affiche</span>}
+                      {shown && <span className={`${pill} bg-stone-900 text-[var(--on-ink)]`}>affiche</span>}
                       <span className="ml-auto text-stone-400">{h.classes} cl. / {h.relations} rel.</span>
                     </div>
                     {h.message && <p className="mt-0.5 text-stone-600">{h.message}</p>}
@@ -1483,7 +1483,7 @@ export default function OntologyEditor({
             </select>
           </label>
           <button onClick={() => runTest()} disabled={testing || !sampleSlug || !!errors.length}
-            className="w-full rounded bg-stone-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">
+            className="w-full rounded bg-stone-900 px-3 py-1.5 text-sm text-[var(--on-ink)] disabled:opacity-40">
             {testing ? `Extraction ${testStep || 'en cours'}… (30 s à 2 min chacune)` : compareTo ? `Comparer ${titleOf(onto.version)} et ${titleOf(compareTo)}` : 'Lancer le test'}
           </button>
           {compareTo && !testing && (
@@ -1509,7 +1509,7 @@ export default function OntologyEditor({
                   {testResult.questions.par_question.map((pq) => {
                     const q = questions.find((x) => x.id === pq.id)
                     return (
-                      <div key={pq.id} className="rounded border border-stone-200 bg-white p-2">
+                      <div key={pq.id} className="rounded border border-stone-200 bg-[var(--field)] p-2">
                         <p className="font-semibold">{pq.id} — {q?.question}</p>
                         {pq.erreur ? <p className="text-red-700">{pq.erreur}</p> : (
                           <>

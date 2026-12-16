@@ -366,3 +366,26 @@ html {
     padding-top: max(1rem, env(safe-area-inset-top));
   }
 }
+/* --- Themes de la page Ontologie -------------------------------------------
+   La palette `stone` de Tailwind lit ces variables : les classes stone-* basculent
+   d'elles-memes. Clair = valeurs d'origine ; sombre = echelle inversee, calee sur
+   l'explorateur (--srag-dark, --srag-border). */
+:root, .theme-light {
+  --stone-50: 250 250 249; --stone-100: 245 245 244; --stone-200: 231 229 228; --stone-300: 214 211 209;
+  --stone-400: 168 162 158; --stone-500: 120 113 108; --stone-600: 87 83 78; --stone-700: 68 64 60;
+  --stone-800: 41 37 36; --stone-900: 28 25 23; --stone-950: 12 10 9;
+  --paper: #f6f2ea;   /* fond de page */
+  --card: #fffdf8;    /* panneaux, canevas */
+  --field: #ffffff;   /* champs de saisie */
+  --on-ink: #ffffff;  /* texte pose sur stone-900 */
+}
+.theme-dark {
+  --stone-50: 20 20 20; --stone-100: 30 30 30; --stone-200: 42 42 42; --stone-300: 51 51 51;
+  --stone-400: 102 102 102; --stone-500: 160 160 160; --stone-600: 185 185 185; --stone-700: 205 205 205;
+  --stone-800: 225 225 225; --stone-900: 245 245 245; --stone-950: 255 255 255;
+  --paper: #0a0a0a;
+  --card: #141414;
+  --field: #1a1a1a;
+  --on-ink: #0a0a0a;
+  color-scheme: dark;
+}

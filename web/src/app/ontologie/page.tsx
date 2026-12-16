@@ -18,7 +18,7 @@ export default async function OntologiePage() {
 
   if (!initial) {
     return (
-      <main className="min-h-screen bg-stone-50 p-8 text-stone-900 [color-scheme:light]">
+      <main className="min-h-screen bg-stone-50 p-8 text-stone-900 ">
         <h1 className="mb-4 text-2xl font-semibold">Editeur d&apos;ontologie</h1>
         <p className="text-stone-600">
           Aucune ontologie trouvee. Placez un fichier <code>v1.1.json</code> dans
@@ -30,7 +30,7 @@ export default async function OntologiePage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f6f2ea] font-sans text-stone-900 [color-scheme:light]">
+    <main className="theme-dark min-h-screen bg-[var(--paper)] font-sans text-stone-900">
       <div className="mx-auto max-w-[1400px] p-6">
       <header className="mb-6 border-b-2 border-stone-900 pb-4">
         <div className="flex items-baseline justify-between text-xs uppercase tracking-[0.18em] text-stone-500">

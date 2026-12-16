@@ -59,14 +59,14 @@ export default function ExtractionCorrections({
   }, [entities, relations])
 
   const hints = correctionsToHints(entities, entityEdits, relations, relationEdits, remarks)
-  const field = 'rounded border border-stone-300 bg-white px-1 py-0.5 text-xs'
+  const field = 'rounded border border-stone-300 bg-[var(--field)] px-1 py-0.5 text-xs'
   const setEntity = (i: number, patch: Partial<EntityEdit>) =>
     setEntityEdits(prev => prev.map((e, j) => (j === i ? { ...e, ...patch } : e)))
   const setRelation = (i: number, patch: Partial<RelationEdit>) =>
     setRelationEdits(prev => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   return (
-    <details className="mt-3 rounded border border-stone-200 bg-white p-3 text-sm" data-tour="corrections">
+    <details className="mt-3 rounded border border-stone-200 bg-[var(--field)] p-3 text-sm" data-tour="corrections">
       <summary className="cursor-pointer font-medium text-stone-800">
         Corriger cette extraction et relancer {hints.length > 0 && <span className="text-amber-700">({hints.length} correction{hints.length > 1 ? 's' : ''})</span>}
       </summary>
@@ -134,7 +134,7 @@ export default function ExtractionCorrections({
         <pre className="mt-2 whitespace-pre-wrap rounded bg-stone-50 p-2 text-xs text-stone-700">{hints.join('\n')}</pre>
       )}
       <button type="button" disabled={running || hints.length === 0}
-        className="mt-2 rounded bg-stone-900 px-3 py-1 text-sm text-white disabled:opacity-40"
+        className="mt-2 rounded bg-stone-900 px-3 py-1 text-sm text-[var(--on-ink)] disabled:opacity-40"
         onClick={() => onRun(hints.join('\n'))}>
         {running ? 'Extraction…' : 'Relancer avec ces corrections'}
       </button>

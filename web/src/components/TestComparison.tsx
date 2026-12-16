@@ -94,7 +94,7 @@ export default function TestComparison({ a, b, pending, questions, onClose }: {
   const qb = b?.result.questions?.par_question ?? []
 
   return (
-    <section className="mt-4 border border-stone-300 bg-[#fffdf8] p-4">
+    <section className="mt-4 border border-stone-300 bg-[var(--card)] p-4">
       <div className="mb-3 flex items-baseline border-b border-stone-200 pb-1.5">
         <h3 className="font-srag text-xl font-medium text-stone-900">Deux lectures du même extrait</h3>
         <button className="ml-auto text-xs underline" onClick={onClose}>fermer la comparaison</button>
@@ -191,7 +191,7 @@ export function RecordedAnswers({ versionA, versionB, titleOf, questions, stamp 
   const differ = cols[0].run && cols[1].run && (cols[0].run.document !== cols[1].run.document || cols[0].run.chunks !== cols[1].run.chunks)
 
   return (
-    <section className="mt-4 border border-stone-300 bg-[#fffdf8] p-4 text-xs">
+    <section className="mt-4 border border-stone-300 bg-[var(--card)] p-4 text-xs">
       <h3 className="mb-1 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium text-stone-900">Réponses enregistrées par les évaluations</h3>
       <div className="grid gap-4 lg:grid-cols-2">
         {cols.map(({ v, run, n }) => (
