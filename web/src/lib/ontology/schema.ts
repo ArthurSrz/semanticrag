@@ -174,8 +174,28 @@ export function deriveDraft(onto: Ontology, taken: string[] = []): Ontology {
     version,
     parent: onto.version,
     status: 'brouillon',
-    label: `Ontologie Enssib v${version}`,
+    label: defaultLabel(version),
   }
+}
+
+// --- nom d'une ontologie ---------------------------------------------------
+
+const DEFAULT_LABEL = /^Ontologie Enssib v[\d.]+$/
+
+/** Libelle par defaut d'une version qui n'a pas (encore) de nom. */
+export const defaultLabel = (version: string) => `Ontologie Enssib v${version}`
+
+/** Nom donne a l'ontologie (« Acteur-reseau »), ou '' si elle n'a que son libelle par defaut. */
+export function ontologyName(o: { label?: string | null }): string {
+  // Pas de trim sur la valeur rendue : elle alimente le champ de saisie, ou l'on tape des espaces.
+  const l = o.label ?? ''
+  return DEFAULT_LABEL.test(l.trim()) ? '' : l
+}
+
+/** Facon de designer une version partout dans l'interface : « v1.5 · Acteur-reseau », ou « v1.5 ». */
+export function versionTitle(version: string, label?: string | null): string {
+  const name = ontologyName({ label }).trim()
+  return name ? `v${version} · ${name}` : `v${version}`
 }
 
 // --- comparaison de versions ---------------------------------------------

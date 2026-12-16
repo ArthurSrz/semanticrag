@@ -166,9 +166,11 @@ interface EvalRun { evaluated_at: string; modele: string; document: string; chun
  * Reponses deja enregistrees par les evaluations de deux versions, question par question.
  * Aucun appel au modele : on relit le dernier passage de chaque version qui a pose des questions.
  */
-export function RecordedAnswers({ versionA, versionB, questions, stamp }: {
+export function RecordedAnswers({ versionA, versionB, titleOf, questions, stamp }: {
   versionA: string
   versionB: string
+  /** « v1.5 · Acteur-reseau » */
+  titleOf: (version: string) => string
   questions: Array<{ id: string; question: string }>
   /** change quand une evaluation vient d'etre enregistree, pour relire */
   stamp: number
@@ -194,7 +196,7 @@ export function RecordedAnswers({ versionA, versionB, questions, stamp }: {
       <div className="grid gap-4 lg:grid-cols-2">
         {cols.map(({ v, run, n }) => (
           <p key={v} className="text-stone-600">
-            <span className="mr-2 font-srag text-lg font-medium text-stone-900">v{v}</span>
+            <span className="mr-2 font-srag text-lg font-medium text-stone-900">{titleOf(v)}</span>
             {run ? <>{new Date(run.evaluated_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, {run.modele}, {run.document} ({run.chunks} chunks) — dernier de {n} passage(s)</>
               : runs[v] === undefined ? 'lecture…' : 'pas encore évaluée avec des questions : lancez son évaluation à droite.'}
           </p>
