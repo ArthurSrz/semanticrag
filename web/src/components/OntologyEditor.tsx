@@ -298,6 +298,12 @@ export default function OntologyEditor({
   // Cartes "papier" et titres en serif : la page se lit comme un cahier d'analyse.
   const B = mode === 'construire' ? '' : 'hidden'
   const E = mode === 'evaluer' ? '' : 'hidden'
+  // Fenetre d'edition d'une classe ou d'une relation : flottante, a droite, par-dessus la
+  // colonne laterale (jamais par-dessus le schema, qu'on doit pouvoir continuer a cliquer).
+  const editWin = 'fixed inset-x-2 bottom-2 z-40 max-h-[75vh] overflow-y-auto border border-stone-400 border-t-4 border-t-stone-900 bg-[#fffdf8] p-5 shadow-2xl '
+    + 'lg:inset-x-auto lg:bottom-auto lg:top-24 lg:right-[max(1.5rem,calc((100vw-1400px)/2+1.5rem))] lg:w-[24rem] lg:max-h-[calc(100vh-7rem)]'
+  const editHead = 'mb-3 flex items-center gap-2 border-b border-stone-200 pb-2'
+  const editLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500'
   const card = 'border border-stone-300 bg-[#fffdf8] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
   const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
@@ -435,6 +441,10 @@ export default function OntologyEditor({
   // Sans effet pendant une saisie, en lecture seule ou hors de l'onglet « Construire ».
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !linkState.current.pickSource && !linkState.current.linkFrom) {
+        setSelected(null); setSelectedRelation(null)
+        return
+      }
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       const el = document.activeElement
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return
@@ -1212,16 +1222,23 @@ export default function OntologyEditor({
         </section>
 
         {mode === 'construire' && selectedClass && (
-          <section className={card}>
-            <h3 className={heading}>Classe</h3>
+          <section className={editWin} role="dialog" aria-label={`Classe ${selectedClass.name}`}>
+            <div className={editHead}>
+              <span aria-hidden className="h-4 w-4 rounded-full" style={{ backgroundColor: colors[selectedClass.name] ?? '#d6d3d1' }} />
+              <h3 className="font-srag text-2xl font-medium">Classe</h3>
+              {readOnly && <span className={`${pill} bg-emerald-100 text-emerald-800`}>lecture seule</span>}
+              <button type="button" onClick={() => setSelected(null)} className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900" aria-label="Fermer">✕</button>
+            </div>
+            <label className={editLabel}>Nom</label>
             <input
-              className="mb-2 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-base"
               value={selectedClass.name} disabled={readOnly}
               onChange={(e) => renameClass(selectedClass.name, e.target.value)}
             />
+            <label className={editLabel}>Description (lue par le modèle)</label>
             <textarea
-              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-              rows={3} placeholder="Description" disabled={readOnly}
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-base"
+              rows={5} placeholder="Ce que cette classe désigne, avec un exemple" disabled={readOnly}
               value={selectedClass.description ?? ''}
               onChange={(e) =>
                 mutate((d) => {
@@ -1231,27 +1248,27 @@ export default function OntologyEditor({
               }
             />
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-xs font-semibold uppercase text-stone-500">Proprietes</h4>
+              <h4 className={editLabel}>Propriétés</h4>
               <button onClick={() => addProperty(selectedClass.name)} disabled={readOnly}
-                className="text-xs underline disabled:opacity-40">ajouter</button>
+                className="text-sm underline disabled:opacity-40">ajouter</button>
             </div>
             <ul className="space-y-2">
               {selectedClass.properties.map((p, i) => (
                 <li key={i} className="rounded border border-stone-100 p-2">
                   <div className="flex items-center gap-2">
                     <input
-                      className="flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
+                      className="flex-1 rounded border border-stone-300 px-2 py-1 text-sm"
                       value={p.name} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { name: e.target.value })}
                     />
                     <select
-                      className="rounded border border-stone-300 px-1 py-1 text-xs"
+                      className="rounded border border-stone-300 px-1 py-1 text-sm"
                       value={p.type} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { type: e.target.value as PropertyType })}>
                       {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                     <select
-                      className="rounded border border-stone-300 px-1 py-1 text-xs"
+                      className="rounded border border-stone-300 px-1 py-1 text-sm"
                       title="Qui renseigne cette propriete : le modele (extraction), le manifeste du corpus, ou un alignement sur un thesaurus"
                       value={p.source ?? 'extraction'} disabled={readOnly}
                       onChange={(e) => updateProperty(selectedClass.name, i, { source: e.target.value as OntologyProperty['source'] })}>
@@ -1266,11 +1283,11 @@ export default function OntologyEditor({
                           if (c) c.properties.splice(i, 1)
                         })
                       }
-                      className="text-xs text-red-600 disabled:opacity-40">✕</button>
+                      className="text-sm text-red-600 disabled:opacity-40">✕</button>
                   </div>
                   {p.type === 'enum' && (
                     <input
-                      className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-xs"
+                      className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-sm"
                       placeholder="valeurs possibles, separees par des virgules"
                       value={(p.valeurs ?? []).join(', ')} disabled={readOnly}
                       onChange={(e) =>
@@ -1280,34 +1297,41 @@ export default function OntologyEditor({
                       }
                     />
                   )}
-                  {p.note && <p className="mt-1 text-[11px] text-stone-500">{p.note}</p>}
+                  {p.note && <p className="mt-1 text-xs text-stone-500">{p.note}</p>}
                 </li>
               ))}
             </ul>
             <button onClick={() => deleteClass(selectedClass.name)} disabled={readOnly}
-              className="mt-4 text-xs text-red-700 underline disabled:opacity-40">
+              className="mt-4 text-sm text-red-700 underline disabled:opacity-40">
               Supprimer cette classe
             </button>
           </section>
         )}
 
         {mode === 'construire' && selectedRel && (
-          <section className={card}>
-            <h3 className={heading}>Relation</h3>
+          <section className={editWin} role="dialog" aria-label={`Relation ${selectedRel.name}`}>
+            <div className={editHead}>
+              <span aria-hidden className="text-xl leading-none">↗</span>
+              <h3 className="font-srag text-2xl font-medium">Relation</h3>
+              {readOnly && <span className={`${pill} bg-emerald-100 text-emerald-800`}>lecture seule</span>}
+              <button type="button" onClick={() => setSelectedRelation(null)} className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900" aria-label="Fermer">✕</button>
+            </div>
+            <label className={editLabel}>Nom</label>
             <input
-              className="mb-2 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-base"
               value={selectedRel.name} disabled={readOnly}
               onChange={(e) => renameRelation(selectedRel.name, e.target.value)}
             />
+            <label className={editLabel}>Relation inverse (facultatif)</label>
             <input
-              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-sm"
-              placeholder="relation inverse (ex. est_realise_par)" value={selectedRel.inverse ?? ''} disabled={readOnly}
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-base"
+              placeholder="ex. est_realise_par" value={selectedRel.inverse ?? ''} disabled={readOnly}
               onChange={(e) => updateRelation(selectedRel.name, { inverse: predicateName(e.target.value) })}
             />
 
             {(['domain', 'range'] as const).map((slot) => (
               <div key={slot} className="mb-3">
-                <h4 className="mb-1 text-xs font-semibold uppercase text-stone-500">
+                <h4 className={editLabel}>
                   {slot === 'domain' ? 'Depuis (domaine)' : 'Vers (codomaine)'}
                 </h4>
                 <div className="flex flex-wrap gap-1">
@@ -1316,7 +1340,7 @@ export default function OntologyEditor({
                     return (
                       <button key={cls} disabled={readOnly}
                         onClick={() => toggleRelationClass(selectedRel.name, slot, cls)}
-                        className={`rounded-full border px-2 py-0.5 text-xs disabled:opacity-40 ${
+                        className={`rounded-full border px-3 py-1 text-sm disabled:opacity-40 ${
                           on ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 text-stone-600'
                         }`}>
                         {cls}
@@ -1327,44 +1351,45 @@ export default function OntologyEditor({
               </div>
             ))}
 
-            <label className="mb-3 flex items-center gap-2 text-xs text-stone-700">
+            <label className="mb-3 flex items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" disabled={readOnly} checked={!!selectedRel.bidirectionnel}
                 onChange={(e) => updateRelation(selectedRel.name, { bidirectionnel: e.target.checked })} />
               bidirectionnelle (les deux sens sont possibles)
             </label>
 
+            <label className={editLabel}>Exemple donné au modèle (facultatif)</label>
             <textarea
-              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-xs"
-              rows={2} placeholder="Exemple donne au modele (facultatif)" disabled={readOnly}
+              className="mb-3 w-full rounded border border-stone-300 px-2 py-1 text-sm"
+              rows={3} placeholder="Une phrase du corpus qui illustre cette relation" disabled={readOnly}
               value={selectedRel.exemple ?? ''}
               onChange={(e) => updateRelation(selectedRel.name, { exemple: e.target.value })}
             />
 
             <div className="mb-1 flex items-center justify-between">
-              <h4 className="text-xs font-semibold uppercase text-stone-500">Proprietes de la relation</h4>
+              <h4 className={editLabel}>Propriétés de la relation</h4>
               <button onClick={() => addRelationProperty(selectedRel.name)} disabled={readOnly}
-                className="text-xs underline disabled:opacity-40">ajouter</button>
+                className="text-sm underline disabled:opacity-40">ajouter</button>
             </div>
             <ul className="mb-2 space-y-1">
               {(selectedRel.properties ?? []).map((p, i) => (
                 <li key={i} className="flex items-center gap-2">
-                  <input className="flex-1 rounded border border-stone-300 px-2 py-1 text-xs"
+                  <input className="flex-1 rounded border border-stone-300 px-2 py-1 text-sm"
                     value={p.name} disabled={readOnly}
                     onChange={(e) => updateRelationProperty(selectedRel.name, i, { name: e.target.value })} />
                   <button disabled={readOnly}
                     title="Une propriete « a instruire » est un besoin exprime mais pas encore resolu techniquement"
                     onClick={() => updateRelationProperty(selectedRel.name, i, { statut: p.statut === 'a_instruire' ? 'requis' : 'a_instruire' })}
-                    className={`rounded px-1 text-[10px] ${p.statut === 'a_instruire' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                    {p.statut === 'a_instruire' ? 'a instruire' : 'requis'}
+                    className={`rounded px-1 text-xs ${p.statut === 'a_instruire' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                    {p.statut === 'a_instruire' ? 'à instruire' : 'requis'}
                   </button>
                   <button disabled={readOnly} onClick={() => removeRelationProperty(selectedRel.name, i)}
-                    className="text-xs text-red-600 disabled:opacity-40">✕</button>
+                    className="text-sm text-red-600 disabled:opacity-40">✕</button>
                 </li>
               ))}
             </ul>
-            {selectedRel.note && <p className="mb-2 text-[11px] text-stone-500">{selectedRel.note}</p>}
+            {selectedRel.note && <p className="mb-2 text-xs text-stone-500">{selectedRel.note}</p>}
             <button onClick={() => deleteRelation(selectedRel.name)} disabled={readOnly}
-              className="text-xs text-red-700 underline disabled:opacity-40">
+              className="text-sm text-red-700 underline disabled:opacity-40">
               Supprimer cette relation
             </button>
           </section>
