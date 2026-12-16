@@ -704,6 +704,14 @@ export default function OntologyEditor({
   )
 
   // --- rendu d3 -----------------------------------------------------------
+  // Ce que le schema montre : classes, nombre de proprietes, relations. Un nom d'ontologie ou
+  // une description qui change ne doit pas le redessiner (les classes bougeaient a chaque frappe).
+  const shape = useMemo(() => JSON.stringify([
+    onto.version,
+    onto.classes.map((c) => [c.name, c.properties.length]),
+    onto.relations.map((r) => [r.name, r.domain, r.range]),
+  ]), [onto])
+
   useEffect(() => {
     if (!svgRef.current) return
     const svg = d3.select(svgRef.current)
@@ -711,6 +719,8 @@ export default function OntologyEditor({
 
     // Positions du dessin précédent d'abord : sélectionner une classe ne réorganise pas le schéma.
     const previous = new Map((simRef.current?.nodes() ?? []).map((n) => [n.name, n]))
+    // Schema deja dispose : la simulation repart doucement au lieu de tout rebrasser.
+    const settled = onto.classes.length > 0 && onto.classes.every((c) => previous.has(c.name))
     const allNodes: SimClass[] = onto.classes.map((c) => ({
       ...c,
       x: previous.get(c.name)?.x ?? c.x ?? WIDTH / 2 + (Math.random() - 0.5) * 200,
@@ -840,7 +850,7 @@ export default function OntologyEditor({
       .attr('font-size', 9).attr('fill', '#44403c')
       .style('pointer-events', 'none')
 
-    const sim = d3.forceSimulation<SimClass>(nodes)
+    const sim = d3.forceSimulation<SimClass>(nodes).alpha(settled ? 0.05 : 1)
       .force('link', d3.forceLink<SimClass, SimLink>(links).id((d) => d.name).distance(210))
       .force('charge', d3.forceManyBody().strength(-900))
       .force('center', d3.forceCenter(WIDTH / 2, HEIGHT / 2))
@@ -867,7 +877,7 @@ export default function OntologyEditor({
     // La selection et le mode « relation » ne sont pas des dependances : les reconstruire ici
     // relancait la simulation, et les classes bougeaient sous le curseur a chaque clic.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onto, colors, hideOrphans])
+  }, [shape, hideOrphans])
 
   // Selection et mode « relation » : on ne retouche que les styles du schema deja dessine.
   useEffect(() => {
@@ -884,7 +894,7 @@ export default function OntologyEditor({
     svg.selectAll<SVGTextElement, SimLink>('text.rellabel')
       .attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
       .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
-  }, [selected, selectedRelation, linkFrom, pickSource, onto, colors, hideOrphans])
+  }, [selected, selectedRelation, linkFrom, pickSource, shape, hideOrphans])
 
   // --- interface ----------------------------------------------------------
   return (
