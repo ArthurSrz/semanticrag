@@ -12,7 +12,7 @@ export default function OntologyEditorClient({
   versions,
 }: {
   initial: Ontology
-  versions: Array<{ version: string; label: string; status: string; parent?: string | null }>
+  versions: Array<{ version: string; label: string; status: string; parent?: string | null; author?: string | null }>
 }) {
   const loadVersion = async (version: string): Promise<Ontology> => {
     const res = await fetch(`/api/ontology/${version}`)

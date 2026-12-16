@@ -33,7 +33,7 @@ export function ontologyPath(version: string): string {
 }
 
 export async function listVersions(): Promise<
-  Array<{ version: string; label: string; status: string; parent: string | null }>
+  Array<{ version: string; label: string; status: string; parent: string | null; author?: string | null }>
 > {
   if (ONTOLOGY_API_URL) {
     const res = await fetch(`${ONTOLOGY_API_URL}/api/ontology`, { cache: 'no-store' })
@@ -55,6 +55,7 @@ export async function listVersions(): Promise<
         label: raw.label ?? f,
         status: raw.status ?? 'brouillon',
         parent: raw.parent ?? null,
+        author: raw.author ?? null,
       })
     } catch {
       // Un fichier illisible ne doit pas masquer les autres versions.

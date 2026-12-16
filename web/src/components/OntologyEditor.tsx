@@ -20,7 +20,7 @@ import * as d3 from 'd3'
 import ExtractionPreview from './ExtractionPreview'
 import ExtractionCorrections from './ExtractionCorrections'
 import GuidedTour, { type TourStep } from './GuidedTour'
-import AppNav from './AppNav'
+import AppNav, { AppBrand } from './AppNav'
 import { useSearchParams } from 'next/navigation'
 
 // Les textes d'explication qui etaient sur la page (introduction, role de chaque panneau) vivent ici.
@@ -58,6 +58,7 @@ import {
   defaultLabel,
   ontologyName,
   versionTitle,
+  lectureTitle,
 } from '@/lib/ontology/schema'
 
 interface SimClass extends OntologyClass {
@@ -137,8 +138,8 @@ const WIDTH = 900
 const HEIGHT = 560
 const R = 46
 
-type VersionEntry = { version: string; label: string; status: string; parent?: string | null }
-const entryOf = (o: Ontology): VersionEntry => ({ version: o.version, label: o.label, status: o.status, parent: o.parent })
+type VersionEntry = { version: string; label: string; status: string; parent?: string | null; author?: string | null }
+const entryOf = (o: Ontology): VersionEntry => ({ version: o.version, label: o.label, status: o.status, parent: o.parent, author: o.author })
 
 export default function OntologyEditor({
   initial,
@@ -146,7 +147,7 @@ export default function OntologyEditor({
   onLoadVersion,
 }: {
   initial: Ontology
-  versions: Array<{ version: string; label: string; status: string; parent?: string | null }>
+  versions: VersionEntry[]
   onLoadVersion: (version: string) => Promise<Ontology>
 }) {
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -204,6 +205,8 @@ export default function OntologyEditor({
   }, [pickSource, linkFrom])
   const [saving, setSaving] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
+  // La meme fenetre sert a enregistrer le brouillon ou a publier (figer) la lecture.
+  const [publishing, setPublishing] = useState(false)
   const [loadingVersion, setLoadingVersion] = useState<string | null>(null)
   // Versions de cette session absentes de la liste servie au chargement : brouillons
   // derives (draft = leur contenu, rien n'est encore sur le serveur) et versions
@@ -236,9 +239,9 @@ export default function OntologyEditor({
   const [compareTo, setCompareTo] = useState('')
   // Deux temps sur la page : construire une ontologie, puis la confronter a une autre.
   // On masque (sans demonter) pour garder le canevas, les resultats et les saisies en cours.
-  // La vue de depart vient de l'adresse (/ontologie?vue=evaluer) ; le serveur lit la meme, pas d'ecart a l'hydratation.
+  // La vue de depart vient de l'adresse (/ontologie?vue=confronter) ; le serveur lit la meme, pas d'ecart a l'hydratation.
   const searchParams = useSearchParams()
-  const [mode, setMode] = useState<'construire' | 'evaluer'>(searchParams.get('vue') === 'evaluer' ? 'evaluer' : 'construire')
+  const [mode, setMode] = useState<'construire' | 'evaluer'>(searchParams.get('vue') === 'confronter' ? 'evaluer' : 'construire')
   const [pairMode, setPairMode] = useState(false)
   const [testStep, setTestStep] = useState('')
   // Par defaut, on confronte une version a celle dont elle derive.
@@ -374,9 +377,13 @@ export default function OntologyEditor({
   const latestVersion = versions[versions.length - 1]?.version
   // Modifications en attente d'enregistrement (meme test que l'avertissement de sortie).
   const dirty = JSON.stringify(onto) !== cleanRef.current
-  // « v1.5 · Acteur-reseau » : la version ouverte suit la saisie en cours, les autres leur dernier libelle connu.
-  const titleOf = (version: string) => versionTitle(version,
-    version === onto.version ? onto.label : (local[version]?.entry.label ?? versions.find((v) => v.version === version)?.label))
+  // « normatif-effectif · Arthur · v1.6 » : le nom et l'auteur d'une lecture avant son numero. La lecture
+  // ouverte suit la saisie en cours, les autres leur dernier libelle connu.
+  const entryFor = (version: string) => local[version]?.entry ?? versions.find((v) => v.version === version)
+  const titleOf = (version: string) => version === onto.version
+    ? lectureTitle(version, onto.label, onto.author ?? entryFor(version)?.author)
+    : lectureTitle(version, entryFor(version)?.label, entryFor(version)?.author)
+  const statusLabel = (status: string) => (status === 'stable' ? 'publiée' : 'brouillon')
   const shownRevision = viewing?.revision ?? onto.revision
 
   const selectedClass = onto.classes.find((c) => c.name === selected) ?? null
@@ -387,7 +394,7 @@ export default function OntologyEditor({
     (fn: (draft: Ontology) => void) => {
       if (readOnly) {
         setMessage(
-          `La version ${onto.version} est stabilisee. Derivez-en une nouvelle pour la modifier.`,
+          `La lecture v${onto.version} est publiée. Dérivez-en une nouvelle pour la modifier.`,
         )
         return
       }
@@ -570,7 +577,7 @@ export default function OntologyEditor({
       if (versus) {
         const other = local[versus]?.draft ?? await onLoadVersion(versus)
         setPreviousResult(null); setPreviousOntology(null)
-        setPreviousLabel(versionTitle(other.version, other.label)); setPairMode(true)
+        setPreviousLabel(lectureTitle(other.version, other.label, other.author)); setPairMode(true)
         // L'une apres l'autre, jamais en parallele : quota Albert.
         setTestStep(`1/2, v${onto.version}`)
         setTestResult(await callTest(onto)); setTestOntology(structuredClone(onto))
@@ -603,7 +610,7 @@ export default function OntologyEditor({
   const save = async (status: Ontology['status'], note?: string) => {
     const revisionMessage = note ?? commitMessage
     if (status === 'stable' && errors.length) {
-      setMessage('Corrigez les erreurs avant de stabiliser cette version.')
+      setMessage('Corrigez les erreurs du schéma avant de publier cette lecture.')
       return
     }
     setSaving(true)
@@ -640,7 +647,7 @@ export default function OntologyEditor({
       refreshHistory(payload.version)
       setMessage(
         status === 'stable'
-          ? `Version ${payload.version} stabilisee.`
+          ? `Lecture v${payload.version} publiée.`
           : `Brouillon ${payload.version} enregistre.`,
       )
     } catch (e) {
@@ -682,12 +689,12 @@ export default function OntologyEditor({
   }
 
   // --- adresse ------------------------------------------------------------
-  // Vue, version ouverte et lecture B dans l'adresse : /ontologie?vue=evaluer&a=1.6&b=1.5.
+  // Vue, version ouverte et lecture B dans l'adresse : /ontologie?vue=confronter&a=1.6&b=1.5.
   // history.pushState / replaceState (que le routeur de Next prend en charge) et non router.replace :
   // la page est rendue a la demande, router.replace relancerait son rendu serveur a chaque changement.
   useEffect(() => {
     const sp = new URLSearchParams()
-    if (mode === 'evaluer') sp.set('vue', 'evaluer')
+    if (mode === 'evaluer') sp.set('vue', 'confronter')
     sp.set('a', onto.version)
     if (compareTo) sp.set('b', compareTo)
     const qs = `?${sp}`
@@ -696,7 +703,7 @@ export default function OntologyEditor({
     const t = setTimeout(() => {
       if (qs === window.location.search) return
       // Changer de vue ajoute une entree d'historique (Retour ramene a la vue precedente) ; le reste la remplace.
-      const sameView = (new URLSearchParams(window.location.search).get('vue') === 'evaluer') === (mode === 'evaluer')
+      const sameView = (new URLSearchParams(window.location.search).get('vue') === 'confronter') === (mode === 'evaluer')
       window.history[sameView ? 'replaceState' : 'pushState'](null, '', `${window.location.pathname}${qs}`)
     })
     return () => clearTimeout(t)
@@ -708,7 +715,7 @@ export default function OntologyEditor({
   const onPop = useRef(() => {})
   onPop.current = () => {
     const sp = new URLSearchParams(window.location.search)
-    setMode(sp.get('vue') === 'evaluer' ? 'evaluer' : 'construire')
+    setMode(sp.get('vue') === 'confronter' ? 'evaluer' : 'construire')
     const a = sp.get('a')
     const b = sp.get('b') ?? ''
     if (a === onto.version) setCompareTo(b)
@@ -1000,64 +1007,16 @@ export default function OntologyEditor({
     : ONTOLOGY_TOUR
   return (
     <div className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
-    {/* En-tete sur une ligne, aligne sur celui de l'explorateur. */}
-    <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-stone-300 px-4 py-2 text-sm">
-      <a href="/" title="Retour au graphe" className="flex shrink-0 items-center gap-2">
-        <svg className={`h-6 w-6 ${theme === 'light' ? 'text-stone-800' : 'text-[#E8D5B7]'}`} viewBox="0 0 32 32" fill="none" aria-hidden>
-          <polygon points="16,1 29,8.5 29,23.5 16,31 3,23.5 3,8.5" stroke="currentColor" strokeWidth="1.5" />
-          <polygon points="16,5 25,10.5 25,21.5 16,27 7,21.5 7,10.5" stroke="currentColor" strokeWidth="1.2" />
-          <polygon points="16,9 21,12.5 21,19.5 16,23 11,19.5 11,12.5" stroke="currentColor" strokeWidth="1" />
-          <polygon points="16,12.5 18.5,14 18.5,18 16,19.5 13.5,18 13.5,14" fill="currentColor" />
-        </svg>
-        <span className="text-base font-semibold tracking-wide">SemanticRag</span>
-      </a>
-      <AppNav current={mode} onNavigate={setMode} />
-      <span aria-hidden className="h-5 w-px bg-stone-300" />
-      <div className="flex min-w-0 items-center gap-2" data-tour="version">
-        <span className={`text-xs font-semibold ${E}`}>A</span>
-        <select aria-label="Version ouverte" title={onto.source || undefined} className={`${field} ${mode === 'construire' ? 'w-[5.5rem]' : 'w-56'}`} value={onto.version}
-          onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
-          {versionList.map((v) => (
-            <option key={v.version} value={v.version}>
-              {v.version === onto.version && mode === 'construire' ? `v${v.version}` : `${titleOf(v.version)} (${v.status === 'stable' ? 'stabilisée' : 'brouillon'})`}
-            </option>
-          ))}
-        </select>
-        <input aria-label="Nom de l'ontologie" placeholder={readOnly ? 'sans nom' : 'nommer cette ontologie'}
-          title={readOnly ? 'Version stabilisée : son nom ne peut plus changer' : 'Nom de l’ontologie, affiché partout à côté du numéro de version. Entrée pour l’enregistrer.'}
-          className={`min-w-0 border-b border-dashed border-stone-400 bg-transparent font-medium text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-stone-400 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent ${B}`}
-          size={Math.max(14, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
-          onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })}
-          // Entree enregistre le nom tout de suite, avec un message de revision automatique.
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || saving || !dirty) return
-            e.currentTarget.blur()
-            const name = ontologyName(onto).trim()
-            save('brouillon', commitMessage.trim() || (name ? `Nom de l’ontologie : « ${name} »` : 'Nom de l’ontologie retiré'))
-          }} />
-        <span className={`${pill} ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-          {readOnly ? 'stabilisée' : 'brouillon'}
-        </span>
-        <button type="button" className={`${tool} ${E}`} aria-label="Inverser les lectures A et B" title="Inverser A et B"
-          disabled={!compareTo || testing || !!loadingVersion}
-          onClick={() => { nextB.current = { a: compareTo, b: onto.version }; openVersion(compareTo) }}>⇄</button>
-        <span className={`text-xs font-semibold ${E}`}>B</span>
-        <select aria-label="Lecture B" className={`${field} w-56 ${E}`} value={compareTo}
-          onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
-          <option value="">aucune (test simple)</option>
-          {versionList.filter((v) => v.version !== onto.version).map((v) => (
-            <option key={v.version} value={v.version}>{titleOf(v.version)}{v.version === onto.parent ? ' (parente)' : ''}</option>
-          ))}
-        </select>
-        {onto.parent && <span className={`hidden text-xs italic text-stone-500 xl:inline ${mode === 'construire' ? '' : '!hidden'}`}>dérivée de v{onto.parent}</span>}
-        {loadingVersion && (
-          <span role="status" className="animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
-        )}
-      </div>
-
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <GuidedTour id="ontologie" steps={tourSteps} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
-        <button type="button" onClick={toggleTheme} className={tool} data-tour="theme"
+    {/* En-tete : memes conteneur, logo, titre et sous-titre que l'explorateur (meme hauteur). */}
+    <header className="relative z-30 shrink-0 border-b border-stone-300 p-4 md:p-5">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 md:gap-4">
+        <AppBrand title="SemanticRag" subtitle="Chaque chercheur construit sa lecture du corpus, puis les lectures se confrontent."
+          titleClassName="text-stone-900" subtitleClassName="text-stone-500 hidden md:block"
+          logoColor={theme === 'light' ? 'rgb(var(--stone-800))' : '#E8D5B7'} />
+        <div className="ml-auto hidden flex-shrink-0 md:block">
+          <GuidedTour id="ontologie" steps={tourSteps} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
+        </div>
+        <button type="button" onClick={toggleTheme} className={`${tool} flex-shrink-0`} data-tour="theme"
           aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
           title={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
@@ -1066,20 +1025,31 @@ export default function OntologyEditor({
               : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
           </svg>
         </button>
-        <div className={`relative ${B}`} data-tour="enregistrer">
-          <button type="button" onClick={() => setSaveOpen((o) => !o)} disabled={readOnly || saving}
-            aria-label="Enregistrer" aria-expanded={saveOpen}
-            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : dirty ? 'Enregistrer les modifications' : 'Enregistrer (aucune modification en attente)'}
+        <div className={`relative flex flex-shrink-0 items-center gap-2 ${B}`} data-tour="enregistrer">
+          <button type="button" onClick={() => { setSaveOpen((o) => publishing || !o); setPublishing(false) }} disabled={readOnly || saving}
+            aria-label="Enregistrer le brouillon" aria-expanded={saveOpen && !publishing}
+            title={readOnly ? 'Lecture publiée : dérivez-la pour la modifier' : dirty ? 'Enregistrer les modifications du brouillon' : 'Enregistrer le brouillon (aucune modification en attente)'}
             className={`${tool} relative`}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
               <path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M8 3v6h7V3" /><rect x="7" y="13" width="10" height="8" />
             </svg>
             {dirty && !readOnly && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" />}
           </button>
+          <button type="button" onClick={() => { setSaveOpen((o) => !publishing || !o); setPublishing(true) }}
+            disabled={readOnly || saving || !!errors.length} aria-expanded={saveOpen && publishing}
+            title={readOnly ? 'Lecture déjà publiée' : errors.length ? 'Corrigez les erreurs du schéma avant de publier' : 'Publier cette lecture : elle sera figée et les autres chercheurs pourront la confronter à la leur'}
+            className="flex h-8 items-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500">
+            Publier
+          </button>
           {saveOpen && (
-            <form role="dialog" aria-label="Enregistrer cette ontologie"
-              onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save('brouillon') }}
+            <form role="dialog" aria-label={publishing ? 'Publier cette lecture' : 'Enregistrer ce brouillon'}
+              onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save(publishing ? 'stable' : 'brouillon') }}
               className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 text-sm shadow-xl">
+              {publishing && (
+                <p className="mb-3 text-stone-700">
+                  Publier fige cette lecture : elle ne pourra plus être modifiée, seulement dérivée. Les autres chercheurs pourront la confronter à la leur.
+                </p>
+              )}
               <label className={editLabel} htmlFor="save-message">Pourquoi cette révision ?</label>
               <textarea id="save-message" autoFocus required rows={3} value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)} placeholder="Ce qui change, et pourquoi"
@@ -1089,19 +1059,66 @@ export default function OntologyEditor({
               <input id="save-author" value={author} onChange={(e) => rememberAuthor(e.target.value)} placeholder="mémorisé sur ce poste"
                 className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
               <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" disabled={!commitMessage.trim()}
-                  className="rounded-sm bg-stone-900 px-3 py-1.5 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
-                <button type="button" disabled={!commitMessage.trim() || !!errors.length}
-                  title={errors.length ? 'Corrigez les erreurs du schéma avant de stabiliser' : 'Fige cette version : elle ne pourra plus être modifiée'}
-                  onClick={() => { setSaveOpen(false); save('stable') }} className={action}>Stabiliser</button>
+                <button type="submit" disabled={!commitMessage.trim() || (publishing && !!errors.length)}
+                  className="rounded-sm bg-stone-900 px-3 py-1.5 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">{publishing ? 'Publier' : 'Enregistrer'}</button>
                 <button type="button" onClick={() => setSaveOpen(false)} className="ml-auto underline">annuler</button>
               </div>
             </form>
           )}
         </div>
-        <button type="button" onClick={derive} className={`${tool} ${B}`} title="Crée un brouillon à partir de cette version">Dériver v{onto.version} →</button>
+        <AppNav current={mode} onNavigate={setMode} />
       </div>
     </header>
+
+    {/* Barre secondaire : la lecture ouverte (nom, auteur, version, statut), et en vue Confronter les lectures A et B. */}
+    <div className="relative z-20 shrink-0 border-b border-stone-300 bg-stone-100 px-4 py-2">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-tour="version">
+        <span className={`text-xs font-semibold ${E}`}>A :</span>
+        <input aria-label="Nom de ma lecture" placeholder={readOnly ? 'sans nom' : 'nommer ma lecture'}
+          title={readOnly ? 'Lecture publiée : son nom ne peut plus changer' : 'Nom de la lecture, affiché partout avant son auteur et son numéro. Entrée pour l’enregistrer.'}
+          className={`min-w-0 border-b border-dashed border-stone-400 bg-transparent font-semibold text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-amber-700 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent ${B}`}
+          size={Math.max(18, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
+          onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })}
+          // Entree enregistre le nom tout de suite, avec un message de revision automatique.
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || saving || !dirty) return
+            e.currentTarget.blur()
+            const name = ontologyName(onto).trim()
+            save('brouillon', commitMessage.trim() || (name ? `Nom de l’ontologie : « ${name} »` : 'Nom de l’ontologie retiré'))
+          }} />
+        <select aria-label="Lecture ouverte" title={onto.source || undefined} className={`${field} ${mode === 'construire' ? 'w-40' : 'w-64'}`} value={onto.version}
+          onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
+          {versionList.map((v) => (
+            <option key={v.version} value={v.version}>
+              {v.version === onto.version && mode === 'construire'
+                ? [(onto.author ?? v.author)?.trim(), `v${v.version}`].filter(Boolean).join(' · ')
+                : `${titleOf(v.version)} (${statusLabel(v.status)})`}
+            </option>
+          ))}
+        </select>
+        <span className={`${pill} ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+          {readOnly ? 'publiée' : 'brouillon'}
+        </span>
+        {onto.parent && <span className={`text-xs italic text-stone-500 ${B}`}>dérivée de v{onto.parent}</span>}
+        <button type="button" onClick={derive} className={`${tool} bg-[var(--field)] ${B}`} title="Créer ma lecture à partir de celle-ci">
+          <span aria-hidden>⑂</span>Dériver
+        </button>
+        <button type="button" className={`${tool} bg-[var(--field)] ${E}`} aria-label="Inverser les lectures A et B" title="Inverser A et B"
+          disabled={!compareTo || testing || !!loadingVersion}
+          onClick={() => { nextB.current = { a: compareTo, b: onto.version }; openVersion(compareTo) }}>⇄</button>
+        <span className={`text-xs font-semibold ${E}`}>B :</span>
+        <select aria-label="Lecture B" className={`${field} w-64 ${E}`} value={compareTo}
+          onChange={(e) => setCompareTo(e.target.value)} disabled={testing}>
+          <option value="">aucune (une seule lecture)</option>
+          {versionList.filter((v) => v.version !== onto.version).map((v) => (
+            <option key={v.version} value={v.version}>{titleOf(v.version)}{v.version === onto.parent ? ' (parente)' : ''}</option>
+          ))}
+        </select>
+        {loadingVersion && (
+          <span role="status" className="animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
+        )}
+      </div>
+    </div>
 
     {/* Messages : rien en temps normal, un bandeau quand l'etat affiche sort de l'ordinaire. */}
     {(conflict || message || viewing || neverSaved) && (
@@ -1145,15 +1162,19 @@ export default function OntologyEditor({
       {/* Tiroir gauche, replie par defaut : un bouton sur le bord l'ouvre. */}
       <button type="button" onClick={() => setLeftOpen((o) => !o)} aria-expanded={leftOpen} aria-controls="tiroir-gauche" data-tour={mode === 'construire' ? 'versions' : 'reglages'}
         className={`w-8 shrink-0 border-r border-stone-300 text-xs tracking-wide hover:bg-stone-100 hover:text-stone-900 ${leftOpen ? 'bg-stone-100 text-stone-900' : 'text-stone-700'}`}>
-        <span className="rotate-180 font-medium [writing-mode:vertical-rl]">{mode === 'construire' ? 'Versions' : 'Réglages'}</span>
+        <span className="rotate-180 font-medium [writing-mode:vertical-rl]">{mode === 'construire' ? 'Lectures' : 'Réglages'}</span>
       </button>
-      <aside id="tiroir-gauche" aria-label={mode === 'construire' ? 'Versions' : 'Réglages'}
+      <aside id="tiroir-gauche" aria-label={mode === 'construire' ? 'Lectures' : 'Réglages'}
         className={`${leftOpen ? '' : 'hidden'} absolute inset-y-0 left-8 z-20 w-[min(23rem,calc(100%-2rem))] shrink-0 overflow-y-auto border-r border-stone-300 bg-[var(--card)] p-4 shadow-xl lg:static lg:shadow-none`}>
         <section className={B}>
           <div className={editHead}>
-            <h3 className="text-base font-semibold">Versions</h3>
+            <h3 className="text-base font-semibold">Lectures</h3>
             <button type="button" onClick={() => setLeftOpen(false)} aria-label="Fermer le tiroir" className="ml-auto px-2 text-xl leading-none text-stone-500 hover:text-stone-900">✕</button>
           </div>
+          <button type="button" onClick={derive} title="Crée un brouillon à votre nom à partir de la lecture ouverte"
+            className="mb-3 w-full rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-[var(--on-ink)] hover:bg-stone-700">
+            Créer ma lecture à partir de celle-ci
+          </button>
           <ul className="space-y-2 text-xs">
             {versionList.map((v) => {
               const open = v.version === onto.version
@@ -1163,7 +1184,7 @@ export default function OntologyEditor({
                   <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
                     <span className="text-sm font-semibold">{titleOf(v.version)}</span>
                     <span className={`${pill} ${v.status === 'stable' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                      {v.status === 'stable' ? 'stabilisée' : 'brouillon'}
+                      {statusLabel(v.status)}
                     </span>
                     {v.version === latestVersion && <span className={`${pill} bg-stone-100 text-stone-600`}>dernière</span>}
                     {v.parent && <span className="italic text-stone-500">de v{v.parent}</span>}
@@ -1213,7 +1234,7 @@ export default function OntologyEditor({
           {diff && (
             <div className="mt-3 space-y-2 border-t border-stone-200 pt-2 text-xs">
               <p className="flex font-semibold">
-                Différences avec {compareWith ? versionTitle(compareWith.version, compareWith.label) : ''}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
+                Différences avec {compareWith ? lectureTitle(compareWith.version, compareWith.label, compareWith.author) : ''}{compareWith?.saved_at ? `, ${compareWith.author || 'anonyme'} ${when(compareWith.saved_at)}` : ''}
                 <button className="ml-auto font-normal underline" onClick={() => setCompareWith(null)}>fermer</button>
               </p>
               {isDiffEmpty(diff) ? (
@@ -1336,7 +1357,7 @@ export default function OntologyEditor({
         {/* Barre flottante : on ajoute la ou l'on dessine. */}
         <div className="absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5 text-xs" data-tour="edition">
           <button type="button" onClick={() => { cancelLink(); addClass() }} disabled={readOnly}
-            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
+            title={readOnly ? 'Lecture publiée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
             className={`${float} ${floatIdle}`}>
             <span aria-hidden className="inline-block h-3 w-3 rounded-full border-2 border-stone-700" />Classe
           </button>
@@ -1346,7 +1367,7 @@ export default function OntologyEditor({
               // Une classe deja selectionnee sert de depart : il ne reste qu'a cliquer la cible.
               if (selected) setLinkFrom(selected); else setPickSource(true)
             }}
-            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
+            title={readOnly ? 'Lecture publiée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
             className={`${float} ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : floatIdle}`}>
             <span aria-hidden className="text-sm leading-none">↗</span>Relation
           </button>
@@ -1581,12 +1602,12 @@ export default function OntologyEditor({
         {!testResult && (
           <p className="border border-dashed border-stone-300 p-6 text-sm italic text-stone-500">
             {testing ? 'Extraction en cours : les deux lectures s’afficheront ici, côte à côte.'
-              : 'Choisissez l’extrait dans « Réglages » et la lecture B dans l’en-tête, puis cliquez « Tester ». Les deux lectures s’afficheront ici, côte à côte.'}
+              : 'Choisissez la lecture d’un collègue en B, puis confrontez-les sur un extrait (tiroir « Réglages » pour le choisir). Il ne s’agit pas de dire laquelle est la bonne : les deux lectures du même texte s’afficheront ici, côte à côte.'}
           </p>
         )}
         {pairMode && testResult && testOntology && (
           <TestComparison
-            a={{ label: versionTitle(testOntology.version, testOntology.label), ontology: testOntology, result: testResult }}
+            a={{ label: lectureTitle(testOntology.version, testOntology.label, testOntology.author), ontology: testOntology, result: testResult }}
             b={previousResult && previousOntology ? { label: previousLabel, ontology: previousOntology, result: previousResult } : null}
             pending={testing ? `${previousLabel} : extraction en cours…` : `${previousLabel} : extraction échouée`}
             questions={questions}
@@ -1655,7 +1676,7 @@ export default function OntologyEditor({
         )}
             </div>
             <div role="tabpanel" aria-label="Réponses enregistrées" className={evalTab === 'reponses' ? '' : 'hidden'}>
-              {!compareTo && <p className="border border-dashed border-stone-300 p-6 text-sm italic text-stone-500">Choisissez une lecture B dans l’en-tête : les réponses enregistrées des deux versions s’afficheront ici, question par question.</p>}
+              {!compareTo && <p className="border border-dashed border-stone-300 p-6 text-sm italic text-stone-500">Choisissez la lecture d’un collègue en B : les réponses enregistrées des deux versions s’afficheront ici, question par question.</p>}
         {compareTo && (
           <RecordedAnswers versionA={onto.version} versionB={compareTo} titleOf={titleOf} questions={questions}
             stamp={evaluations.reduce((n, e) => n + e.passages, 0)} />
@@ -1738,13 +1759,13 @@ export default function OntologyEditor({
 
           <div className="absolute bottom-4 left-1/2 z-10 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-stone-300 bg-[var(--card)] px-3 py-2 text-xs shadow-xl" data-tour="lancer">
             <button type="button" onClick={() => { setEvalTab('test'); runTest() }} disabled={testing || !sampleSlug || !!errors.length}
-              title={compareTo ? `Comparer ${titleOf(onto.version)} et ${titleOf(compareTo)} sur le même extrait` : 'Lancer le test sur l’extrait choisi'}
+              title={compareTo ? `Confronter « ${titleOf(onto.version)} » et « ${titleOf(compareTo)} » sur le même extrait` : 'Lancer le test sur l’extrait choisi'}
               className="flex h-8 items-center gap-1.5 rounded-md bg-stone-900 px-3 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">
-              <span aria-hidden>▶</span>{testing ? `Extraction ${testStep || 'en cours'}…` : compareTo ? 'Tester A et B' : 'Tester'}
+              <span aria-hidden>▶</span>{testing ? `Extraction ${testStep || 'en cours'}…` : compareTo ? 'Confronter sur cet extrait' : 'Tester sur cet extrait'}
             </button>
             <button type="button" onClick={() => { setEvalTab('evaluations'); evaluate(3) }} disabled={!onto.revision || !sampleSlug || evaluating > 0 || testing}
               title="3 passages sur l’extrait, enregistrés et agrégés par révision" className={tool}>
-              <span aria-hidden>▶</span>{evaluating ? `Passage ${evaluating} / ${evalTotal}…` : 'Évaluer (3 passages)'}
+              <span aria-hidden>▶</span>{evaluating ? `Passage ${evaluating} / ${evalTotal}…` : 'Évaluer cette lecture'}
             </button>
             <button type="button" className={tool} disabled={!testResult} aria-expanded={detailOpen} onClick={() => setDetailOpen((o) => !o)}
               title="Statistiques du test, relations extraites et prompt envoyé au modèle">Détail</button>

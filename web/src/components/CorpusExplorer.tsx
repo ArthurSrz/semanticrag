@@ -96,7 +96,7 @@ import QueryInterface from './QueryInterface'
 import HighlightedText from './HighlightedText'
 import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
-import AppNav from './AppNav'
+import AppNav, { AppBrand } from './AppNav'
 import StructurePanel from './StructurePanel'
 import SchemaView from './SchemaView'
 import { classCounts, computeTriples, countUntyped, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
@@ -1097,21 +1097,8 @@ function CorpusExplorer() {
             </svg>
           </button>
 
-          {/* Nested hexagons logo - matches favicon */}
-          <svg className="w-6 h-6 md:w-8 md:h-8 flex-shrink-0" viewBox="0 0 32 32" fill="none">
-            <polygon points="16,1 29,8.5 29,23.5 16,31 3,23.5 3,8.5" fill="none" stroke="#E8D5B7" strokeWidth="1.5"/>
-            <polygon points="16,5 25,10.5 25,21.5 16,27 7,21.5 7,10.5" fill="none" stroke="#E8D5B7" strokeWidth="1.2"/>
-            <polygon points="16,9 21,12.5 21,19.5 16,23 11,19.5 11,12.5" fill="none" stroke="#E8D5B7" strokeWidth="1"/>
-            <polygon points="16,12.5 18.5,14 18.5,18 16,19.5 13.5,18 13.5,14" fill="#E8D5B7"/>
-          </svg>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-sm sm:text-lg md:text-display-mobile lg:text-display text-srag-light tracking-wide font-semibold">
-              {APP_TITLE}
-            </h1>
-            <p className={`text-srag-light-muted mt-1 text-xs md:text-sm italic max-w-2xl ${currentQuery ? 'hidden' : 'hidden md:block'}`}>
-              {APP_SUBTITLE}
-            </p>
-          </div>
+          <AppBrand title={APP_TITLE} subtitle={APP_SUBTITLE}
+            subtitleClassName={`text-srag-light-muted ${currentQuery ? 'hidden' : 'hidden md:block'}`} />
           <div className="ml-auto flex-shrink-0 hidden md:block">
             <GuidedTour id="explorateur" steps={EXPLORER_TOUR} className="border-srag-border text-srag-light hover:bg-srag-secondary" />
           </div>

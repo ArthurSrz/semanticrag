@@ -198,6 +198,11 @@ export function versionTitle(version: string, label?: string | null): string {
   return name ? `v${version} · ${name}` : `v${version}`
 }
 
+/** Une lecture se designe par son nom et son auteur avant son numero : « normatif-effectif · Arthur · v1.6 ». */
+export function lectureTitle(version: string, label?: string | null, author?: string | null): string {
+  return [ontologyName({ label }).trim() || 'sans nom', author?.trim(), `v${version}`].filter(Boolean).join(' · ')
+}
+
 // --- comparaison de versions ---------------------------------------------
 
 export interface OntologyDiff {
