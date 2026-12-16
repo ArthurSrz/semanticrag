@@ -23,7 +23,7 @@ import GuidedTour, { type TourStep } from './GuidedTour'
 const ONTOLOGY_TOUR: TourStep[] = [
   { title: 'L’éditeur d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes : des classes d’entités (Acteur, Activité…) et les relations permises entre elles.' },
   { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche pour la modifier à droite. Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer, « Recentrer » pour tout voir. Les classes sans relation peuvent être masquées. Export SVG, PNG ou JSON en haut à droite.' },
-  { target: 'edition', title: 'Modifier et enregistrer', text: 'Dans le schéma, en haut à gauche : « Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). Au-dessus, indiquez votre nom et pourquoi vous modifiez, puis « Enregistrer ». « Stabiliser » fige la version ; « Dériver » en crée une nouvelle.' },
+  { target: 'edition', title: 'Modifier et enregistrer', text: 'Dans le schéma, en haut à gauche : « Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). Pour enregistrer, cliquez l’icône disquette en haut à droite : elle demande pourquoi vous modifiez, puis « Enregistrer » ou « Stabiliser » (fige la version). « Dériver » en crée une nouvelle.' },
   { target: 'test', title: 'Tester sur un extrait', text: 'Choisissez un document et lancez le test : le modèle extrait entités et relations d’un passage avec l’ontologie affichée, enregistrée ou non. Relancez après une modification pour voir l’avant / après.' },
   { target: 'corrections', title: 'Corriger l’extraction', text: 'Sous le graphe extrait : renommez une entité, changez sa classe ou le prédicat d’une relation, supprimez ce qui est faux, puis « Relancer avec ces corrections ». Une correction de prédicat peut devenir un exemple de la relation.' },
   { target: 'evaluations', title: 'Évaluer', text: 'Les questions de recherche mesurent ce que chaque version permet de répondre ; comparez les versions ici.' },
@@ -169,6 +169,7 @@ export default function OntologyEditor({
     return () => window.removeEventListener('keydown', onKey)
   }, [pickSource, linkFrom])
   const [saving, setSaving] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
   const [loadingVersion, setLoadingVersion] = useState<string | null>(null)
   // Versions de cette session absentes de la liste servie au chargement : brouillons
   // derives (draft = leur contenu, rien n'est encore sur le serveur) et versions
@@ -319,6 +320,8 @@ export default function OntologyEditor({
     ...[...versions].reverse(),
   ]
   const latestVersion = versions[versions.length - 1]?.version
+  // Modifications en attente d'enregistrement (meme test que l'avertissement de sortie).
+  const dirty = JSON.stringify(onto) !== cleanRef.current
   // « v1.5 · Acteur-reseau » : la version ouverte suit la saisie en cours, les autres leur dernier libelle connu.
   const titleOf = (version: string) => versionTitle(version,
     version === onto.version ? onto.label : (local[version]?.entry.label ?? versions.find((v) => v.version === version)?.label))
@@ -446,6 +449,7 @@ export default function OntologyEditor({
   // Sans effet pendant une saisie, en lecture seule ou hors de l'onglet « Construire ».
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSaveOpen(false)
       if (e.key === 'Escape' && !linkState.current.pickSource && !linkState.current.linkFrom) {
         setSelected(null); setSelectedRelation(null)
         return
@@ -931,22 +935,40 @@ export default function OntologyEditor({
           <div className="ml-auto flex flex-wrap gap-2 text-sm">
             <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
             <button onClick={derive} className={`${action} ${B}`}>Dériver v{onto.version} →</button>
+            <div className={`relative ${B}`}>
+              <button type="button" onClick={() => setSaveOpen((o) => !o)} disabled={readOnly || saving}
+                aria-label="Enregistrer" aria-expanded={saveOpen}
+                title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : dirty ? 'Enregistrer les modifications' : 'Enregistrer (aucune modification en attente)'}
+                className={`${action} relative flex items-center`}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M8 3v6h7V3" /><rect x="7" y="13" width="10" height="8" />
+                </svg>
+                {dirty && !readOnly && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" />}
+              </button>
+              {saveOpen && (
+                <form role="dialog" aria-label="Enregistrer cette ontologie"
+                  onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save('brouillon') }}
+                  className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[#fffdf8] p-4 text-sm shadow-xl">
+                  <label className={editLabel} htmlFor="save-message">Pourquoi cette révision ?</label>
+                  <textarea id="save-message" autoFocus required rows={3} value={commitMessage}
+                    onChange={(e) => setCommitMessage(e.target.value)} placeholder="Ce qui change, et pourquoi"
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit() }}
+                    className="mb-3 w-full rounded-sm border border-stone-300 bg-white px-2 py-1" />
+                  <label className={editLabel} htmlFor="save-author">Votre nom</label>
+                  <input id="save-author" value={author} onChange={(e) => rememberAuthor(e.target.value)} placeholder="mémorisé sur ce poste"
+                    className="mb-3 w-full rounded-sm border border-stone-300 bg-white px-2 py-1" />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="submit" disabled={!commitMessage.trim()}
+                      className="rounded-sm bg-stone-900 px-3 py-1.5 text-white hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
+                    <button type="button" disabled={!commitMessage.trim() || !!errors.length}
+                      title={errors.length ? 'Corrigez les erreurs du schéma avant de stabiliser' : 'Fige cette version : elle ne pourra plus être modifiée'}
+                      onClick={() => { setSaveOpen(false); save('stable') }} className={action}>Stabiliser</button>
+                    <button type="button" onClick={() => setSaveOpen(false)} className="ml-auto underline">annuler</button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
-        </div>
-
-        <div className={`mb-3 flex flex-wrap items-center gap-2 border border-stone-300 bg-[#fffdf8] px-3 py-2 text-sm ${B}`}>
-          <span className="font-srag text-base italic text-stone-600">Enregistrer sous</span>
-          <input className="w-full rounded-sm border border-stone-300 bg-white px-2 py-1 sm:w-32" placeholder="votre nom"
-            value={author} onChange={(e) => rememberAuthor(e.target.value)} title="Auteur des enregistrements (mémorisé sur ce poste)" />
-          <input className="w-full flex-1 rounded-sm border border-stone-300 bg-white px-2 py-1 disabled:bg-stone-100 sm:min-w-[12rem]" placeholder="message : pourquoi cette révision ?"
-            value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={readOnly} />
-          <button onClick={() => save('brouillon')} disabled={readOnly || saving} className={action}>
-            Enregistrer
-          </button>
-          <button onClick={() => save('stable')} disabled={readOnly || saving || !!errors.length}
-            className="min-h-[36px] rounded-sm bg-stone-900 px-3 py-1 text-white hover:bg-stone-700 disabled:opacity-40 sm:min-h-0">
-            Stabiliser
-          </button>
         </div>
 
         {conflict && (
