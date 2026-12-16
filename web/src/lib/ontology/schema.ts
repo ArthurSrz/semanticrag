@@ -161,14 +161,20 @@ export function nextVersion(version: string): string {
   return [...parts.slice(0, -1), String(last + 1)].join('.')
 }
 
-/** Derive un brouillon d'une version stabilisee, sans la modifier. */
-export function deriveDraft(onto: Ontology): Ontology {
+/**
+ * Derive un brouillon d'une version, sans la modifier. Le numero est le premier
+ * libre apres la source : deriver deux fois de la v1.4 donne v1.5 puis v1.6,
+ * jamais un second brouillon v1.5 qui ecraserait le premier.
+ */
+export function deriveDraft(onto: Ontology, taken: string[] = []): Ontology {
+  let version = nextVersion(onto.version)
+  while (taken.includes(version)) version = nextVersion(version)
   return {
     ...structuredClone(onto),
-    version: nextVersion(onto.version),
+    version,
     parent: onto.version,
     status: 'brouillon',
-    label: `Ontologie Enssib v${nextVersion(onto.version)}`,
+    label: `Ontologie Enssib v${version}`,
   }
 }
 

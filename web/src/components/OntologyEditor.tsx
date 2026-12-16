@@ -569,7 +569,7 @@ export default function OntologyEditor({
 
   const derive = () => {
     if (!confirmLeave()) return
-    const draft = deriveDraft(onto)
+    const draft = deriveDraft(onto, versionList.map((v) => v.version))
     setHistory([])
     show(draft)
     setViewing(null)
