@@ -10,6 +10,7 @@ puis l'**évalue** sur ses questions de recherche. Le graphe produit est navigab
 texte qui fonde chaque réponse.
 
 - Interface : https://semanticrag.vercel.app (éditeur d'ontologie : `/ontologie`)
+- Mise en débat : https://arthursrz.github.io/semanticrag/ (trois ontologies, le même entretien, les mêmes questions)
 - API : https://api-production-2979.up.railway.app (`/health`, `/api/ontology`, …)
 
 ## Architecture
@@ -82,7 +83,8 @@ Détails : [docs/ontologie.md](docs/ontologie.md).
 
 | Élément | URL |
 |---|---|
-| Dépôt GitHub (privé) | https://github.com/ArthurSrz/semanticrag |
+| Dépôt GitHub (public) | https://github.com/ArthurSrz/semanticrag |
+| Page de mise en débat (GitHub Pages, source : `site/debat/`) | https://arthursrz.github.io/semanticrag/ |
 | CI GitHub Actions | https://github.com/ArthurSrz/semanticrag/actions |
 | Interface (Vercel) | https://semanticrag.vercel.app |
 | Éditeur d'ontologie | https://semanticrag.vercel.app/ontologie |
