@@ -8,10 +8,11 @@
  * (mais classent autrement), et leurs reponses aux memes questions.
  */
 
+import { useEffect, useState } from 'react'
 import { classColors, type Ontology } from '@/lib/ontology/schema'
 import ExtractionPreview from './ExtractionPreview'
 import OntologyMini from './OntologyMini'
-import type { TestResult } from './OntologyEditor'
+import type { QuestionScore, TestResult } from './OntologyEditor'
 
 export interface TestRun { label: string; ontology: Ontology; result: TestResult }
 type Entity = TestResult['resultat']['entities'][number]
@@ -155,6 +156,71 @@ export default function TestComparison({ a, b, pending, questions, onClose }: {
           })}
         </div>
       )}
+    </section>
+  )
+}
+
+interface EvalRun { evaluated_at: string; modele: string; document: string; chunks: number; questions?: { par_question: QuestionScore[] } | null }
+
+/**
+ * Reponses deja enregistrees par les evaluations de deux versions, question par question.
+ * Aucun appel au modele : on relit le dernier passage de chaque version qui a pose des questions.
+ */
+export function RecordedAnswers({ versionA, versionB, questions, stamp }: {
+  versionA: string
+  versionB: string
+  questions: Array<{ id: string; question: string }>
+  /** change quand une evaluation vient d'etre enregistree, pour relire */
+  stamp: number
+}) {
+  const [runs, setRuns] = useState<Record<string, EvalRun[] | null>>({})
+  useEffect(() => {
+    let alive = true
+    for (const v of [versionA, versionB]) {
+      fetch(`/api/ontology/${v}/evaluations`, { cache: 'no-store' }).then((r) => r.json())
+        .then((d) => { if (alive) setRuns((x) => ({ ...x, [v]: (d.runs ?? []).filter((r: EvalRun) => r.questions?.par_question?.length) })) })
+        .catch(() => { if (alive) setRuns((x) => ({ ...x, [v]: null })) })
+    }
+    return () => { alive = false }
+  }, [versionA, versionB, stamp])
+
+  const last = (v: string) => [...(runs[v] ?? [])].sort((x, y) => x.evaluated_at.localeCompare(y.evaluated_at)).pop()
+  const cols = [versionA, versionB].map((v) => ({ v, run: last(v), n: runs[v]?.length ?? 0 }))
+  const differ = cols[0].run && cols[1].run && (cols[0].run.document !== cols[1].run.document || cols[0].run.chunks !== cols[1].run.chunks)
+
+  return (
+    <section className="mt-4 border border-stone-300 bg-[#fffdf8] p-4 text-xs">
+      <h3 className="mb-1 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium text-stone-900">Réponses enregistrées par les évaluations</h3>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {cols.map(({ v, run, n }) => (
+          <p key={v} className="text-stone-600">
+            <span className="mr-2 font-srag text-lg font-medium text-stone-900">v{v}</span>
+            {run ? <>{new Date(run.evaluated_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, {run.modele}, {run.document} ({run.chunks} chunks) — dernier de {n} passage(s)</>
+              : runs[v] === undefined ? 'lecture…' : 'pas encore évaluée avec des questions : lancez son évaluation à droite.'}
+          </p>
+        ))}
+      </div>
+      {differ && <p className="mt-1 text-amber-700">Les deux évaluations ne portent pas sur le même extrait : les réponses ne sont pas comparables terme à terme.</p>}
+      {(cols[0].run || cols[1].run) && questions.map((q) => {
+        const cells = cols.map(({ run }) => run?.questions?.par_question.find((x) => x.id === q.id))
+        if (!cells[0] && !cells[1]) return null
+        return (
+          <div key={q.id} className="mt-3 border-t border-stone-200 pt-2">
+            <p className="mb-1 font-semibold">{q.id} — {q.question}</p>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {cells.map((p, i) => (
+                <div key={i}>
+                  {!p ? <p className="text-stone-400">question non posée</p>
+                    : p.erreur ? <p className="text-red-700">{p.erreur}</p>
+                    : <p className={`whitespace-pre-wrap ${p.insuffisant ? 'text-amber-700' : 'text-stone-700'}`}>
+                        {p.insuffisant && <span className="mr-2 font-medium">insuffisant</span>}{p.reponse}
+                      </p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
     </section>
   )
 }

@@ -30,7 +30,7 @@ const ONTOLOGY_TOUR: TourStep[] = [
   { target: 'versions', title: 'Les versions', text: 'Toutes les versions et leurs enregistrements successifs : ouvrez-en une pour la consulter ou la restaurer.' },
 ]
 import OntologyMini from './OntologyMini'
-import TestComparison from './TestComparison'
+import TestComparison, { RecordedAnswers } from './TestComparison'
 import {
   Ontology,
   OntologyClass,
@@ -1004,6 +1004,10 @@ export default function OntologyEditor({
           </p>
         )}
 
+        {compareTo && (
+          <RecordedAnswers versionA={onto.version} versionB={compareTo} questions={questions}
+            stamp={evaluations.reduce((n, e) => n + e.passages, 0)} />
+        )}
         </div>
 
         {!!issues.length && (
@@ -1318,7 +1322,7 @@ export default function OntologyEditor({
           </button>
           {compareTo && !testing && (
             <p className="mt-1 text-[11px] text-stone-500">
-              2 extractions à la suite, {selectedQ.length ? `${selectedQ.length} question(s) posée(s) à chacune : 5 à 10 min` : '2 à 4 min'}.
+              2 extractions à la suite, {selectedQ.length ? `${selectedQ.length} question(s) posée(s) à chacune : 10 à 15 min` : '2 à 4 min'}.
             </p>
           )}
           {testError && <p className="mt-2 text-xs text-red-700">{testError}</p>}
