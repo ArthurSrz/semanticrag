@@ -17,7 +17,7 @@ Selection par variables d'environnement :
     LLM_PROVIDER      albert (defaut) | openrouter | openai
     ALBERT_API_KEY    cle fournie par l'Enssib
     ALBERT_BASE_URL   https://albert.api.etalab.gouv.fr/v1
-    ALBERT_MODEL      modele de generation (defaut : mistral-small-3-2-24b-instruct-2506)
+    ALBERT_MODEL      modele de generation (defaut : gemma-4-31b-it)
     ALBERT_EMBEDDING_MODEL   defaut : bge-m3
 """
 from __future__ import annotations
@@ -141,7 +141,7 @@ def default_model() -> str:
         # entretien du corpus, gpt-oss consomme son budget de sortie en
         # raisonnement et ne produit aucune relation, pour une empreinte
         # carbone 7 fois superieure (1,47e-04 contre 2,12e-05 kgCO2eq).
-        return os.environ.get("ALBERT_MODEL", "mistral-small-3-2-24b-instruct-2506")
+        return os.environ.get("ALBERT_MODEL", "gemma-4-31b-it")
     if provider == "openrouter":
         return os.environ.get("OPENROUTER_MODEL", "openai/gpt-4o-mini")
     return os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
@@ -152,13 +152,14 @@ def _should_fallback(exc: Exception) -> bool:
 
     Un 429 « per day exceeded » ne se resoudra pas en dix secondes ; une
     erreur de connexion ou un 5xx non plus. Les autres 429 (rafale) restent
-    traites par la relance exponentielle de tenacity. Un 401/403 (cle revoquee) bascule aussi.
+    traites par la relance exponentielle de tenacity. Un 401/403 (cle revoquee) bascule aussi,
+    comme un 404 : Albert retire des modeles sans preavis (mistral-small-3.2, decembre 2026).
     """
     if isinstance(exc, RateLimitError):
         return "per day" in str(exc).lower() or "quota" in str(exc).lower()
     if isinstance(exc, APIConnectionError):
         return True
-    return isinstance(exc, APIStatusError) and (exc.status_code >= 500 or exc.status_code in (401, 403))
+    return isinstance(exc, APIStatusError) and (exc.status_code >= 500 or exc.status_code in (401, 403, 404))
 
 
 def fallback_available() -> bool:
