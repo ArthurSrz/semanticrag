@@ -597,6 +597,7 @@ export default function OntologyEditor({
       return (ev?.par_revision as EvalAggregate[] | undefined)?.find((a) => a.revision === onto.revision)?.passages ?? 0
     }
     const before = await countPassages()
+    let seen = before
     try {
       for (let i = 0; i < n; i++) {
         setEvaluating(i + 1)
@@ -604,7 +605,13 @@ export default function OntologyEditor({
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ontology: onto, document: sampleSlug, max_chunks: maxChunks, record: true, questions: selectedQ.length ? selectedQ : undefined }),
         })
-        if (!res.ok) failed++
+        if (!res.ok) {
+          failed++
+          // Le proxy expire a 5 min mais le serveur continue : attendre qu'il enregistre ce
+          // passage (4 min au plus) avant le suivant, sinon deux passages se chevauchent et l'un se perd.
+          for (let t = 0; t < 24 && (await countPassages()) <= seen; t++) await new Promise((r) => setTimeout(r, 10_000))
+        }
+        seen = await countPassages()
         // La ligne de la revision apparait des le premier passage.
         await refreshHistory(onto.version)
       }
