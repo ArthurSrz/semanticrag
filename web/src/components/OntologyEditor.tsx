@@ -23,7 +23,7 @@ import GuidedTour, { type TourStep } from './GuidedTour'
 const ONTOLOGY_TOUR: TourStep[] = [
   { title: 'L’éditeur d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes : des classes d’entités (Acteur, Activité…) et les relations permises entre elles.' },
   { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche pour la modifier à droite. Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer, « Recentrer » pour tout voir. Les classes sans relation peuvent être masquées. Export SVG, PNG ou JSON en haut à droite.' },
-  { target: 'edition', title: 'Modifier et enregistrer', text: '« + Classe », « + Relation » (choisissez la classe de départ puis la cible). Indiquez votre nom et pourquoi vous modifiez, puis « Enregistrer ». « Stabiliser » fige la version ; « Dériver » en crée une nouvelle à partir de celle-ci.' },
+  { target: 'edition', title: 'Modifier et enregistrer', text: 'Dans le schéma, en haut à gauche : « Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). Au-dessus, indiquez votre nom et pourquoi vous modifiez, puis « Enregistrer ». « Stabiliser » fige la version ; « Dériver » en crée une nouvelle.' },
   { target: 'test', title: 'Tester sur un extrait', text: 'Choisissez un document et lancez le test : le modèle extrait entités et relations d’un passage avec l’ontologie affichée, enregistrée ou non. Relancez après une modification pour voir l’avant / après.' },
   { target: 'corrections', title: 'Corriger l’extraction', text: 'Sous le graphe extrait : renommez une entité, changez sa classe ou le prédicat d’une relation, supprimez ce qui est faux, puis « Relancer avec ces corrections ». Une correction de prédicat peut devenir un exemple de la relation.' },
   { target: 'evaluations', title: 'Évaluer', text: 'Les questions de recherche mesurent ce que chaque version permet de répondre ; comparez les versions ici.' },
@@ -152,6 +152,19 @@ export default function OntologyEditor({
   const [selected, setSelected] = useState<string | null>(null)
   const [selectedRelation, setSelectedRelation] = useState<string | null>(null)
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
+  // Creation d'une relation depuis le canevas : on choisit d'abord la classe de depart
+  // (pickSource), puis la cible (linkFrom). Echap annule.
+  const [pickSource, setPickSource] = useState(false)
+  const cancelLink = () => { setPickSource(false); setLinkFrom(null) }
+  // Lu par les clics du canevas sans reconstruire le schema a chaque changement de mode.
+  const linkState = useRef({ pickSource, linkFrom })
+  linkState.current = { pickSource, linkFrom }
+  useEffect(() => {
+    if (!pickSource && !linkFrom) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelLink() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pickSource, linkFrom])
   const [saving, setSaving] = useState(false)
   const [loadingVersion, setLoadingVersion] = useState<string | null>(null)
   // Versions de cette session absentes de la liste servie au chargement : brouillons
@@ -417,6 +430,30 @@ export default function OntologyEditor({
       const current = r[slot] ?? []
       r[slot] = current.includes(cls) ? current.filter((x) => x !== cls) : [...current, cls]
     })
+
+  // Suppr ou Retour arriere : retire la classe ou la relation selectionnee dans le canevas.
+  // Sans effet pendant une saisie, en lecture seule ou hors de l'onglet « Construire ».
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      const el = document.activeElement
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return
+      if (readOnly || mode !== 'construire') return
+      if (selected) {
+        const n = onto.relations.filter((r) => r.domain.includes(selected) || r.range.includes(selected)).length
+        // Une classe emporte ses relations : on demande avant d'en perdre plusieurs d'un coup.
+        if (n && !window.confirm(`Supprimer la classe « ${selected} » et ses ${n} relation(s) ?`)) return
+        e.preventDefault()
+        deleteClass(selected)
+      } else if (selectedRelation) {
+        e.preventDefault()
+        deleteRelation(selectedRelation)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, selectedRelation, readOnly, mode, onto])
 
   const addRelationProperty = (name: string) =>
     mutate((d) => {
@@ -723,7 +760,7 @@ export default function OntologyEditor({
     }
 
     const linkG = g.append('g')
-    const linkPath = linkG.selectAll('path').data(links).join('path')
+    const linkPath = linkG.selectAll('path').data(links).join('path').attr('class', 'rel')
       .attr('fill', 'none')
       .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#a8a29e'))
       .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
@@ -731,7 +768,7 @@ export default function OntologyEditor({
       .style('cursor', 'pointer')
       .on('click', (_e, d) => { setSelectedRelation(d.relation.name); setSelected(null) })
 
-    const linkLabel = linkG.selectAll('text').data(links).join('text')
+    const linkLabel = linkG.selectAll('text').data(links).join('text').attr('class', 'rellabel')
       .text((d) => d.relation.name)
       .attr('font-size', 10).attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
       .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
@@ -739,7 +776,7 @@ export default function OntologyEditor({
       .attr('paint-order', 'stroke').attr('stroke', '#fffdf8').attr('stroke-width', 4)
       .attr('text-anchor', 'middle').style('pointer-events', 'none')
 
-    const nodeG = g.append('g').selectAll('g').data(nodes).join('g')
+    const nodeG = g.append('g').selectAll('g').data(nodes).join('g').attr('class', 'cls')
       .style('cursor', 'grab')
       .call(
         d3.drag<SVGGElement, SimClass>()
@@ -755,8 +792,12 @@ export default function OntologyEditor({
           }) as never,
       )
       .on('click', (_e, d) => {
-        if (linkFrom && linkFrom !== d.name) {
-          addRelation(linkFrom, d.name)
+        const { pickSource: picking, linkFrom: from } = linkState.current
+        if (picking) {
+          setPickSource(false)
+          setLinkFrom(d.name)
+        } else if (from && from !== d.name) {
+          addRelation(from, d.name)
           setLinkFrom(null)
         } else {
           setSelected(d.name)
@@ -808,7 +849,27 @@ export default function OntologyEditor({
 
     simRef.current = sim
     return () => { sim.stop() }
-  }, [onto, colors, selected, selectedRelation, linkFrom, hideOrphans])
+    // La selection et le mode « relation » ne sont pas des dependances : les reconstruire ici
+    // relancait la simulation, et les classes bougeaient sous le curseur a chaque clic.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onto, colors, hideOrphans])
+
+  // Selection et mode « relation » : on ne retouche que les styles du schema deja dessine.
+  useEffect(() => {
+    if (!svgRef.current) return
+    const svg = d3.select(svgRef.current)
+    svg.selectAll<SVGGElement, SimClass>('g.cls')
+      .style('cursor', pickSource || linkFrom ? 'crosshair' : 'grab')
+      .select('circle')
+      .attr('stroke', (d) => (d.name === selected ? '#1c1917' : d.name === linkFrom ? '#f59e0b' : '#fff'))
+      .attr('stroke-width', (d) => (d.name === selected || d.name === linkFrom ? 4 : 2))
+    svg.selectAll<SVGPathElement, SimLink>('path.rel')
+      .attr('stroke', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#a8a29e'))
+      .attr('stroke-width', (d) => (d.relation.name === selectedRelation ? 2.5 : 1.4))
+    svg.selectAll<SVGTextElement, SimLink>('text.rellabel')
+      .attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
+      .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
+  }, [selected, selectedRelation, linkFrom, pickSource, onto, colors, hideOrphans])
 
   // --- interface ----------------------------------------------------------
   return (
@@ -837,12 +898,8 @@ export default function OntologyEditor({
             <span role="status" className="mb-0.5 animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
           )}
 
-          <div className="ml-auto flex flex-wrap gap-2 text-sm" data-tour="edition">
+          <div className="ml-auto flex flex-wrap gap-2 text-sm">
             <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
-            <button onClick={addClass} disabled={readOnly} className={`${action} ${B}`}>+ Classe</button>
-            <button onClick={() => setLinkFrom(selected)} disabled={readOnly || !selected} className={`${action} ${B}`}>
-              {linkFrom ? 'Choisir la cible…' : '+ Relation'}
-            </button>
             <button onClick={derive} className={`${action} ${B}`}>Dériver v{onto.version} →</button>
           </div>
         </div>
@@ -862,12 +919,6 @@ export default function OntologyEditor({
           </button>
         </div>
 
-        {linkFrom && (
-          <p className="mb-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Relation depuis « {linkFrom} » : cliquez la classe cible.{' '}
-            <button className="underline" onClick={() => setLinkFrom(null)}>annuler</button>
-          </p>
-        )}
         {conflict && (
           <p className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
             {conflict}.{' '}
@@ -930,7 +981,39 @@ export default function OntologyEditor({
               </button>
             ))}
           </div>
-          <p className="mt-1 text-xs text-stone-500">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</p>
+          {/* Outils d'edition, dans le canevas : on ajoute la ou l'on dessine. */}
+          <div className="absolute left-2 top-2 flex flex-col gap-1.5 text-sm" data-tour="edition">
+            <button type="button" onClick={() => { cancelLink(); addClass() }} disabled={readOnly}
+              title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Ajouter une classe au centre du schéma'}
+              className="flex items-center gap-2 rounded-sm border border-stone-300 bg-white/95 px-3 py-1.5 shadow-sm hover:border-stone-500 disabled:opacity-40">
+              <span aria-hidden className="inline-block h-3.5 w-3.5 rounded-full border-2 border-stone-700" />Classe
+            </button>
+            <button type="button" disabled={readOnly || onto.classes.length < 2} aria-pressed={pickSource || !!linkFrom}
+              onClick={() => {
+                if (pickSource || linkFrom) return cancelLink()
+                // Une classe deja selectionnee sert de depart : il ne reste qu'a cliquer la cible.
+                if (selected) setLinkFrom(selected); else setPickSource(true)
+              }}
+              title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : 'Relier deux classes : cliquez le départ, puis la cible'}
+              className={`flex items-center gap-2 rounded-sm border px-3 py-1.5 shadow-sm disabled:opacity-40 ${pickSource || linkFrom ? 'border-amber-500 bg-amber-50 text-amber-900' : 'border-stone-300 bg-white/95 hover:border-stone-500'}`}>
+              <span aria-hidden className="text-base leading-none">↗</span>Relation
+            </button>
+          </div>
+          {(pickSource || linkFrom) && (
+            <p role="status" className="absolute inset-x-0 bottom-8 mx-auto w-fit rounded-sm border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 shadow-sm">
+              {pickSource ? 'Cliquez la classe de départ.' : <>Départ : « {linkFrom} ». Cliquez la classe cible.</>}{' '}
+              <button className="underline" onClick={cancelLink}>annuler</button> <span className="text-amber-700">(Échap)</span>
+            </p>
+          )}
+          {!onto.classes.length && (
+            <p className="pointer-events-none absolute inset-0 flex items-center justify-center font-srag text-xl italic text-stone-400">
+              Schéma vide : ajoutez une première classe avec le bouton « Classe ».
+            </p>
+          )}
+          <p className="mt-1 flex text-xs text-stone-500">
+            <span>{onto.classes.length} classe(s), {onto.relations.length} relation(s){!readOnly && (selected || selectedRelation) ? ' — Suppr pour retirer la sélection' : ''}</span>
+            <span className="ml-auto">Zoom : Ctrl/⌘ + molette ou pincement ; glisser le fond pour se déplacer.</span>
+          </p>
         </div>
 
         <div className={E}>
