@@ -18,6 +18,22 @@ export const stamp = () => new Date().toISOString().slice(0, 16).replace('T', '_
 function svgString(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  // Hors de la page, les variables CSS du theme n'existent plus : on fige les couleurs calculees.
+  const frozen = clone.querySelectorAll<SVGElement>('[style*="var("]')
+  svg.querySelectorAll<SVGElement>('[style*="var("]').forEach((el, i) => {
+    const computed = getComputedStyle(el)
+    for (const prop of ['stroke', 'fill']) {
+      if (el.style.getPropertyValue(prop).includes('var(')) frozen[i]?.style.setProperty(prop, computed.getPropertyValue(prop))
+    }
+  })
+  // Le fond du schema vient d'une classe CSS : sans lui, un export du theme sombre serait clair sur blanc.
+  const background = getComputedStyle(svg).backgroundColor
+  if (background && background !== 'transparent' && background !== 'rgba(0, 0, 0, 0)') {
+    const { x, y, width, height } = svg.viewBox.baseVal
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    for (const [k, v] of Object.entries({ x, y, width, height, fill: background })) rect.setAttribute(k, String(v))
+    clone.insertBefore(rect, clone.firstChild)
+  }
   return new XMLSerializer().serializeToString(clone)
 }
 
