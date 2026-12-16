@@ -122,6 +122,9 @@ const WIDTH = 900
 const HEIGHT = 560
 const R = 46
 
+type VersionEntry = { version: string; label: string; status: string; parent?: string | null }
+const entryOf = (o: Ontology): VersionEntry => ({ version: o.version, label: o.label, status: o.status, parent: o.parent })
+
 export default function OntologyEditor({
   initial,
   versions,
@@ -149,6 +152,11 @@ export default function OntologyEditor({
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [loadingVersion, setLoadingVersion] = useState<string | null>(null)
+  // Versions de cette session absentes de la liste servie au chargement : brouillons
+  // derives (draft = leur contenu, rien n'est encore sur le serveur) et versions
+  // enregistrees depuis. Sans cela, ouvrir une autre version effacait le brouillon.
+  // ponytail: memoire de l'onglet seulement ; un rechargement perd les brouillons non enregistres.
+  const [local, setLocal] = useState<Record<string, { entry: VersionEntry; draft?: Ontology }>>({})
   const [message, setMessage] = useState<string | null>(null)
   const [compareWith, setCompareWith] = useState<Ontology | null>(null)
   // Ancien enregistrement affiche a la place du dernier (null : on regarde la tete).
@@ -267,8 +275,12 @@ export default function OntologyEditor({
   const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
   const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
+  const known = new Set(versions.map((v) => v.version))
+  const sessionVersions = Object.values(local).map((l) => l.entry)
+  if (!local[onto.version]) sessionVersions.push(entryOf(onto))
   const versionList = [
-    ...(versions.some((v) => v.version === onto.version) ? [] : [{ version: onto.version, label: onto.label, status: onto.status, parent: onto.parent }]),
+    ...sessionVersions.filter((e) => !known.has(e.version))
+      .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true })),
     ...[...versions].reverse(),
   ]
   const latestVersion = versions[versions.length - 1]?.version
@@ -475,6 +487,8 @@ export default function OntologyEditor({
       }
       if (!res.ok) throw new Error(data.error ?? 'echec de l\'enregistrement')
       show({ ...payload, revision: data.revision, author, message: commitMessage, saved_at: new Date().toISOString() })
+      // Desormais sur le serveur : on la garde dans la liste, mais on la rouvrira depuis l'API.
+      setLocal((l) => ({ ...l, [payload.version]: { entry: entryOf(payload) } }))
       setViewing(null)
       setCommitMessage('')
       refreshHistory(payload.version)
@@ -500,12 +514,14 @@ export default function OntologyEditor({
   }
 
   const openVersion = async (version: string) => {
-    if (!confirmLeave()) return
+    // Un brouillon jamais enregistre est mis de cote tel quel, modifications comprises.
+    if (local[onto.version]?.draft) setLocal((l) => ({ ...l, [onto.version]: { entry: entryOf(onto), draft: onto } }))
+    else if (!confirmLeave()) return
     // Le serveur peut mettre plusieurs secondes a repondre : sans retour visible,
     // le clic semble perdu et l'on reclique.
     setLoadingVersion(version)
     try {
-      const next = await onLoadVersion(version)
+      const next = local[version]?.draft ?? await onLoadVersion(version)
       // L'historique affiche appartient a l'ancienne version tant que le nouveau n'est pas charge.
       if (next.version !== onto.version) setHistory([])
       show(next)
@@ -570,6 +586,7 @@ export default function OntologyEditor({
   const derive = () => {
     if (!confirmLeave()) return
     const draft = deriveDraft(onto, versionList.map((v) => v.version))
+    setLocal((l) => ({ ...l, [draft.version]: { entry: entryOf(draft), draft } }))
     setHistory([])
     show(draft)
     setViewing(null)
