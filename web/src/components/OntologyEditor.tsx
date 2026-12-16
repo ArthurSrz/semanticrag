@@ -547,7 +547,9 @@ export default function OntologyEditor({
   }
 
   // --- persistance --------------------------------------------------------
-  const save = async (status: Ontology['status']) => {
+  // `note` : message de revision impose par l'appelant (ex. renommage valide par Entree).
+  const save = async (status: Ontology['status'], note?: string) => {
+    const revisionMessage = note ?? commitMessage
     if (status === 'stable' && errors.length) {
       setMessage('Corrigez les erreurs avant de stabiliser cette version.')
       return
@@ -570,7 +572,7 @@ export default function OntologyEditor({
       const res = await fetch('/api/ontology', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, author, message: commitMessage, base_revision: onto.revision ?? null }),
+        body: JSON.stringify({ ...payload, author, message: revisionMessage, base_revision: onto.revision ?? null }),
       })
       const data = await res.json()
       if (res.status === 409) {
@@ -578,7 +580,7 @@ export default function OntologyEditor({
         throw new Error(data.error)
       }
       if (!res.ok) throw new Error(data.error ?? 'echec de l\'enregistrement')
-      show({ ...payload, revision: data.revision, author, message: commitMessage, saved_at: new Date().toISOString() })
+      show({ ...payload, revision: data.revision, author, message: revisionMessage, saved_at: new Date().toISOString() })
       // Desormais sur le serveur : on la garde dans la liste, mais on la rouvrira depuis l'API.
       setLocal((l) => ({ ...l, [payload.version]: { entry: entryOf(payload) } }))
       setViewing(null)
@@ -918,10 +920,17 @@ export default function OntologyEditor({
         <div className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-stone-300 pb-3">
           <h2 className="font-srag text-4xl font-medium leading-none text-stone-900">v{onto.version}</h2>
           <input aria-label="Nom de l'ontologie" placeholder={readOnly ? 'sans nom' : 'nommer cette ontologie'}
-            title={readOnly ? 'Version stabilisée : son nom ne peut plus changer' : 'Nom de l’ontologie, affiché partout à côté du numéro de version (enregistré avec elle)'}
+            title={readOnly ? 'Version stabilisée : son nom ne peut plus changer' : 'Nom de l’ontologie, affiché partout à côté du numéro de version. Entrée pour l’enregistrer.'}
             className="min-w-0 border-b border-dashed border-stone-400 bg-transparent font-srag text-2xl font-medium leading-none text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-stone-400 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent"
             size={Math.max(22, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
-            onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })} />
+            onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })}
+            // Entree enregistre le nom tout de suite, avec un message de revision automatique.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || saving || !dirty) return
+              e.currentTarget.blur()
+              const name = ontologyName(onto).trim()
+              save('brouillon', commitMessage.trim() || (name ? `Nom de l’ontologie : « ${name} »` : 'Nom de l’ontologie retiré'))
+            }} />
           <span className={`${pill} mb-0.5 ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
             {readOnly ? 'stabilisée' : 'brouillon'}
           </span>
