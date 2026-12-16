@@ -31,6 +31,7 @@ const ONTOLOGY_TOUR: TourStep[] = [
 ]
 import OntologyMini from './OntologyMini'
 import TestComparison, { RecordedAnswers } from './TestComparison'
+import { relationCurve } from '@/lib/ontology/curve'
 import {
   Ontology,
   OntologyClass,
@@ -696,7 +697,7 @@ export default function OntologyEditor({
 
     const defs = svg.append('defs')
     defs.append('marker')
-      .attr('id', 'arrow').attr('viewBox', '0 -5 10 10').attr('refX', 10)
+      .attr('id', 'arrow').attr('viewBox', '0 -5 10 10').attr('refX', 9)
       .attr('refY', 0).attr('markerWidth', 7).attr('markerHeight', 7)
       .attr('orient', 'auto')
       .append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#a8a29e')
@@ -732,7 +733,10 @@ export default function OntologyEditor({
 
     const linkLabel = linkG.selectAll('text').data(links).join('text')
       .text((d) => d.relation.name)
-      .attr('font-size', 10).attr('fill', '#57534e')
+      .attr('font-size', 10).attr('fill', (d) => (d.relation.name === selectedRelation ? '#1c1917' : '#57534e'))
+      .attr('font-weight', (d) => (d.relation.name === selectedRelation ? 600 : 400))
+      // Halo de la couleur du fond : le libelle reste lisible sur son trait.
+      .attr('paint-order', 'stroke').attr('stroke', '#fffdf8').attr('stroke-width', 4)
       .attr('text-anchor', 'middle').style('pointer-events', 'none')
 
     const nodeG = g.append('g').selectAll('g').data(nodes).join('g')
@@ -790,17 +794,12 @@ export default function OntologyEditor({
       // Principe #4 : garder de l'espace entre les noeuds pour voir les relations.
       .force('collide', d3.forceCollide(R * 2))
       .on('tick', () => {
-        linkPath.attr('d', (d) => {
-          const s = d.source as SimClass
-          const t = d.target as SimClass
-          const dx = (t.x ?? 0) - (s.x ?? 0)
-          const dy = (t.y ?? 0) - (s.y ?? 0)
-          const dr = Math.hypot(dx, dy) * (1.6 + d.rank * 0.9)
-          return `M${s.x},${s.y}A${dr},${dr} 0 0,1 ${t.x},${t.y}`
-        })
-        linkLabel
-          .attr('x', (d) => (((d.source as SimClass).x ?? 0) + ((d.target as SimClass).x ?? 0)) / 2)
-          .attr('y', (d) => (((d.source as SimClass).y ?? 0) + ((d.target as SimClass).y ?? 0)) / 2 - 6 - d.rank * 12)
+        const curve = (d: SimLink) => {
+          const a = d.source as SimClass, b = d.target as SimClass
+          return relationCurve({ x: a.x ?? 0, y: a.y ?? 0, name: a.name }, { x: b.x ?? 0, y: b.y ?? 0, name: b.name }, d.rank, R)
+        }
+        linkPath.attr('d', (d) => curve(d).d)
+        linkLabel.attr('x', (d) => curve(d).lx).attr('y', (d) => curve(d).ly)
         nodeG.attr('transform', (d) => `translate(${d.x},${d.y})`)
       })
 
