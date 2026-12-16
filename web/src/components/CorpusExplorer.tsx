@@ -96,6 +96,7 @@ import QueryInterface from './QueryInterface'
 import HighlightedText from './HighlightedText'
 import DocumentPicker from './DocumentPicker'
 import GuidedTour, { type TourStep } from './GuidedTour'
+import AppNav from './AppNav'
 import StructurePanel from './StructurePanel'
 import SchemaView from './SchemaView'
 import { classCounts, computeTriples, countUntyped, fromSchemaRows, isStructural, predicateLabel, primePredicateColors, type Triple } from '@/lib/ontology/triples'
@@ -1115,11 +1116,9 @@ function CorpusExplorer() {
             <GuidedTour id="explorateur" steps={EXPLORER_TOUR} className="border-srag-border text-srag-light hover:bg-srag-secondary" />
           </div>
           {ONTOLOGY_EDITOR_ENABLED && (
-            <a href="/ontologie" data-tour="ontologie"
-              className="flex-shrink-0 rounded-srag-md border border-srag-border px-3 py-1.5 text-xs md:text-sm text-srag-light hover:bg-srag-secondary"
-              title="Editer l'ontologie qui pilote l'extraction">
-              Ontologie{displayRegistry.version ? ` v${displayRegistry.version}` : ''}
-            </a>
+            <div data-tour="ontologie" className="flex-shrink-0">
+              <AppNav current="graphe" />
+            </div>
           )}
         </div>
       </header>

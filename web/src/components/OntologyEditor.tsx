@@ -19,6 +19,8 @@ import * as d3 from 'd3'
 import ExtractionPreview from './ExtractionPreview'
 import ExtractionCorrections from './ExtractionCorrections'
 import GuidedTour, { type TourStep } from './GuidedTour'
+import AppNav from './AppNav'
+import { useSearchParams } from 'next/navigation'
 
 const ONTOLOGY_TOUR: TourStep[] = [
   { title: 'L’éditeur d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes : des classes d’entités (Acteur, Activité…) et les relations permises entre elles.' },
@@ -226,14 +228,22 @@ export default function OntologyEditor({
   const [compareTo, setCompareTo] = useState('')
   // Deux temps sur la page : construire une ontologie, puis la confronter a une autre.
   // On masque (sans demonter) pour garder le canevas, les resultats et les saisies en cours.
-  const [mode, setMode] = useState<'construire' | 'evaluer'>('construire')
+  // La vue de depart vient de l'adresse (/ontologie?vue=evaluer) ; le serveur lit la meme, pas d'ecart a l'hydratation.
+  const searchParams = useSearchParams()
+  const [mode, setMode] = useState<'construire' | 'evaluer'>(searchParams.get('vue') === 'evaluer' ? 'evaluer' : 'construire')
   const [pairMode, setPairMode] = useState(false)
   const [testStep, setTestStep] = useState('')
   // Par defaut, on confronte une version a celle dont elle derive.
   // Sauf lecture B imposee pour la version qu'on ouvre (inversion A/B, adresse) : `nextB`.
   // ponytail: si l'ouverture est refusee (modifications en attente), la demande reste et s'appliquera
   // a la prochaine ouverture de cette meme version ; elle est oubliee des qu'on en ouvre une autre.
-  const nextB = useRef<{ a: string; b: string } | null>(null)
+  // Au chargement, la lecture B de l'adresse (?a=1.6&b=1.5) si elle designe une version connue.
+  const nextB = useRef<{ a: string; b: string } | null>((() => {
+    const b = searchParams.get('b') ?? ''
+    return searchParams.get('a') === initial.version
+      ? { a: initial.version, b: b !== initial.version && versions.some((v) => v.version === b) ? b : '' }
+      : null
+  })())
   useEffect(() => {
     const wanted = nextB.current
     if (wanted && wanted.a !== onto.version) nextB.current = null
@@ -663,6 +673,45 @@ export default function OntologyEditor({
     }
   }
 
+  // --- adresse ------------------------------------------------------------
+  // Vue, version ouverte et lecture B dans l'adresse : /ontologie?vue=evaluer&a=1.6&b=1.5.
+  // history.pushState / replaceState (que le routeur de Next prend en charge) et non router.replace :
+  // la page est rendue a la demande, router.replace relancerait son rendu serveur a chaque changement.
+  useEffect(() => {
+    const sp = new URLSearchParams()
+    if (mode === 'evaluer') sp.set('vue', 'evaluer')
+    sp.set('a', onto.version)
+    if (compareTo) sp.set('b', compareTo)
+    const qs = `?${sp}`
+    // Differe d'un tour : au montage, le routeur de Next n'a pas encore branche history (ses effets
+    // passent apres ceux de ses enfants), et l'ecriture directe laisserait une entree sans son etat.
+    const t = setTimeout(() => {
+      if (qs === window.location.search) return
+      // Changer de vue ajoute une entree d'historique (Retour ramene a la vue precedente) ; le reste la remplace.
+      const sameView = (new URLSearchParams(window.location.search).get('vue') === 'evaluer') === (mode === 'evaluer')
+      window.history[sameView ? 'replaceState' : 'pushState'](null, '', `${window.location.pathname}${qs}`)
+    })
+    return () => clearTimeout(t)
+  }, [mode, onto.version, compareTo])
+  // Retour / Avance du navigateur : l'adresse fait foi, l'etat la suit (l'effet ci-dessus ne reecrit
+  // rien puisque l'adresse est deja la bonne). L'ecouteur est pose une seule fois et lit le dernier
+  // rendu par une ref : reabonne a chaque rendu, il manquait l'evenement, React rendant (pour le
+  // routeur) entre deux ecouteurs de popstate.
+  const onPop = useRef(() => {})
+  onPop.current = () => {
+    const sp = new URLSearchParams(window.location.search)
+    setMode(sp.get('vue') === 'evaluer' ? 'evaluer' : 'construire')
+    const a = sp.get('a')
+    const b = sp.get('b') ?? ''
+    if (a === onto.version) setCompareTo(b)
+    else if (a && versionList.some((v) => v.version === a)) { nextB.current = { a, b }; openVersion(a) }
+  }
+  useEffect(() => {
+    const listener = () => onPop.current()
+    window.addEventListener('popstate', listener)
+    return () => window.removeEventListener('popstate', listener)
+  }, [])
+
   const restoreRevision = async (rev: Revision) => {
     if (!confirmLeave()) return
     const res = await fetch(`/api/ontology/${rev.version}/history/${rev.revision}`)
@@ -950,14 +999,7 @@ export default function OntologyEditor({
         </svg>
         <span className="text-base font-semibold tracking-wide">SemanticRag</span>
       </a>
-      <nav className="flex gap-4" aria-label="Vues">
-        {([['construire', 'Construire'], ['evaluer', 'Évaluer']] as const).map(([m, t]) => (
-          <button key={m} type="button" onClick={() => setMode(m)} aria-current={mode === m ? 'page' : undefined}
-            className={`border-b-2 py-1 ${mode === m ? 'border-current font-semibold' : 'border-transparent opacity-60 hover:opacity-100'}`}>
-            {t}
-          </button>
-        ))}
-      </nav>
+      <AppNav current={mode} onNavigate={setMode} />
       <span aria-hidden className="h-5 w-px bg-stone-300" />
       <div className="flex min-w-0 items-center gap-2" data-tour="version">
         <span className={`text-xs font-semibold ${E}`}>A</span>
