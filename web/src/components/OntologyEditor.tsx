@@ -150,6 +150,17 @@ export default function OntologyEditor({
   const zoomTransformRef = useRef<d3.ZoomTransform | null>(null)
   const fitRef = useRef<() => void>(() => {})
   const [hideOrphans, setHideOrphans] = useState(false)
+  // Theme : sombre par defaut, comme l'explorateur. Le choix est lu apres l'hydratation
+  // (localStorage n'existe pas au rendu serveur), d'ou un bref passage par le sombre.
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+  useEffect(() => {
+    try { if (localStorage.getItem('srag-theme') === 'light') setTheme('light') } catch { /* navigation privee */ }
+  }, [])
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try { localStorage.setItem('srag-theme', next) } catch { /* idem */ }
+  }
 
   const [onto, setOnto] = useState<Ontology>(initial)
   const [selected, setSelected] = useState<string | null>(null)
@@ -298,8 +309,9 @@ export default function OntologyEditor({
       day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
   }
   const pill = 'rounded-sm px-1.5 py-0.5 text-[11px] font-medium tracking-wide'
+  const tool = 'flex h-8 items-center gap-1.5 rounded-md border border-stone-300 px-2.5 text-xs hover:bg-stone-100 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500'
+  const field = 'h-8 min-w-0 max-w-[16rem] rounded-md border border-stone-300 bg-[var(--field)] px-2 text-xs disabled:opacity-60'
   const action = 'min-h-[36px] rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1 hover:border-stone-500 hover:bg-stone-50 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 sm:min-h-0'
-  // Cartes "papier" et titres en serif : la page se lit comme un cahier d'analyse.
   const B = mode === 'construire' ? '' : 'hidden'
   const E = mode === 'evaluer' ? '' : 'hidden'
   // Fenetre d'edition d'une classe ou d'une relation : dans l'espace du schema, a droite.
@@ -308,7 +320,7 @@ export default function OntologyEditor({
   const editHead = 'mb-3 flex items-center gap-2 border-b border-stone-200 pb-2'
   const editLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500'
   const card = 'border border-stone-300 bg-[var(--card)] p-5 shadow-[0_1px_0_rgba(28,25,23,0.04)]'
-  const heading = 'mb-2 border-b border-stone-200 pb-1.5 font-srag text-xl font-medium tracking-tight text-stone-900'
+  const heading = 'mb-2 border-b border-stone-200 pb-1.5 text-base font-semibold text-stone-900'
   // Un brouillon tout juste derive n'est pas encore dans la liste du serveur.
   const neverSaved = !versions.some((v) => v.version === onto.version) && !history.length
   const known = new Set(versions.map((v) => v.version))
@@ -904,120 +916,147 @@ export default function OntologyEditor({
 
   // --- interface ----------------------------------------------------------
   return (
-    <div>
-    <nav className="mb-5 flex gap-8 border-b border-stone-300" aria-label="Temps de travail">
-      {([['construire', 'I', 'Construire', 'classes, relations, versions'],
-         ['evaluer', 'II', 'Évaluer et comparer', 'deux lectures du même extrait, mêmes questions']] as const).map(([m, n, t, sub]) => (
-        <button key={m} type="button" onClick={() => setMode(m)} aria-current={mode === m ? 'page' : undefined}
-          className={`-mb-px border-b-2 pb-2 text-left ${mode === m ? 'border-stone-900 text-stone-900' : 'border-transparent text-stone-400 hover:text-stone-700'}`}>
-          <span className="font-srag text-2xl font-medium"><span className="mr-2 italic">{n}.</span>{t}</span>
-          <span className="block text-xs">{sub}</span>
+    <div className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
+    {/* En-tete sur une ligne, aligne sur celui de l'explorateur. */}
+    <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-stone-300 px-4 py-2 text-sm">
+      <a href="/" title="Retour au graphe" className="flex shrink-0 items-center gap-2">
+        <svg className={`h-6 w-6 ${theme === 'light' ? 'text-stone-800' : 'text-[#E8D5B7]'}`} viewBox="0 0 32 32" fill="none" aria-hidden>
+          <polygon points="16,1 29,8.5 29,23.5 16,31 3,23.5 3,8.5" stroke="currentColor" strokeWidth="1.5" />
+          <polygon points="16,5 25,10.5 25,21.5 16,27 7,21.5 7,10.5" stroke="currentColor" strokeWidth="1.2" />
+          <polygon points="16,9 21,12.5 21,19.5 16,23 11,19.5 11,12.5" stroke="currentColor" strokeWidth="1" />
+          <polygon points="16,12.5 18.5,14 18.5,18 16,19.5 13.5,18 13.5,14" fill="currentColor" />
+        </svg>
+        <span className="text-base font-semibold tracking-wide">SemanticRag</span>
+      </a>
+      <nav className="flex gap-4" aria-label="Vues">
+        {([['construire', 'Construire'], ['evaluer', 'Évaluer']] as const).map(([m, t]) => (
+          <button key={m} type="button" onClick={() => setMode(m)} aria-current={mode === m ? 'page' : undefined}
+            className={`border-b-2 py-1 ${mode === m ? 'border-current font-semibold' : 'border-transparent opacity-60 hover:opacity-100'}`}>
+            {t}
+          </button>
+        ))}
+      </nav>
+      <span aria-hidden className="h-5 w-px bg-stone-300" />
+      <div className="flex min-w-0 items-center gap-2" data-tour="version">
+        <select aria-label="Version ouverte" title={onto.source || undefined} className={`${field} ${mode === 'construire' ? 'w-[5.5rem]' : 'w-56'}`} value={onto.version}
+          onChange={(e) => openVersion(e.target.value)} disabled={testing || !!loadingVersion}>
+          {versionList.map((v) => (
+            <option key={v.version} value={v.version}>
+              {v.version === onto.version && mode === 'construire' ? `v${v.version}` : `${titleOf(v.version)} (${v.status === 'stable' ? 'stabilisée' : 'brouillon'})`}
+            </option>
+          ))}
+        </select>
+        <input aria-label="Nom de l'ontologie" placeholder={readOnly ? 'sans nom' : 'nommer cette ontologie'}
+          title={readOnly ? 'Version stabilisée : son nom ne peut plus changer' : 'Nom de l’ontologie, affiché partout à côté du numéro de version. Entrée pour l’enregistrer.'}
+          className={`min-w-0 border-b border-dashed border-stone-400 bg-transparent font-medium text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-stone-400 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent ${B}`}
+          size={Math.max(14, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
+          onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })}
+          // Entree enregistre le nom tout de suite, avec un message de revision automatique.
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || saving || !dirty) return
+            e.currentTarget.blur()
+            const name = ontologyName(onto).trim()
+            save('brouillon', commitMessage.trim() || (name ? `Nom de l’ontologie : « ${name} »` : 'Nom de l’ontologie retiré'))
+          }} />
+        <span className={`${pill} ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+          {readOnly ? 'stabilisée' : 'brouillon'}
+        </span>
+        {onto.parent && <span className="hidden text-xs italic text-stone-500 xl:inline">dérivée de v{onto.parent}</span>}
+        {loadingVersion && (
+          <span role="status" className="animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
+        )}
+      </div>
+
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
+        <button type="button" onClick={toggleTheme} className={tool} data-tour="theme"
+          aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
+          title={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+            {theme === 'dark'
+              ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
+              : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
+          </svg>
         </button>
-      ))}
-    </nav>
-    <div className="flex flex-col gap-4 lg:flex-row">
-      <div className="min-w-0 flex-1">
-        <div className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-stone-300 pb-3">
-          <h2 className="font-srag text-4xl font-medium leading-none text-stone-900">v{onto.version}</h2>
-          <input aria-label="Nom de l'ontologie" placeholder={readOnly ? 'sans nom' : 'nommer cette ontologie'}
-            title={readOnly ? 'Version stabilisée : son nom ne peut plus changer' : 'Nom de l’ontologie, affiché partout à côté du numéro de version. Entrée pour l’enregistrer.'}
-            className="min-w-0 border-b border-dashed border-stone-400 bg-transparent font-srag text-2xl font-medium leading-none text-stone-900 placeholder:font-normal placeholder:italic placeholder:text-stone-400 focus:border-solid focus:border-stone-900 focus:outline-none disabled:border-transparent"
-            size={Math.max(22, ontologyName(onto).length + 1)} disabled={readOnly} value={ontologyName(onto)}
-            onChange={(e) => mutate((d) => { d.label = e.target.value || defaultLabel(d.version) })}
-            // Entree enregistre le nom tout de suite, avec un message de revision automatique.
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || saving || !dirty) return
-              e.currentTarget.blur()
-              const name = ontologyName(onto).trim()
-              save('brouillon', commitMessage.trim() || (name ? `Nom de l’ontologie : « ${name} »` : 'Nom de l’ontologie retiré'))
-            }} />
-          <span className={`${pill} mb-0.5 ${readOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-            {readOnly ? 'stabilisée' : 'brouillon'}
-          </span>
-          {onto.parent && (
-            <span className="mb-0.5 font-srag text-base italic text-stone-500">dérivée de v{onto.parent}</span>
+        <div className={`relative ${B}`} data-tour="enregistrer">
+          <button type="button" onClick={() => setSaveOpen((o) => !o)} disabled={readOnly || saving}
+            aria-label="Enregistrer" aria-expanded={saveOpen}
+            title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : dirty ? 'Enregistrer les modifications' : 'Enregistrer (aucune modification en attente)'}
+            className={`${tool} relative`}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+              <path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M8 3v6h7V3" /><rect x="7" y="13" width="10" height="8" />
+            </svg>
+            {dirty && !readOnly && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" />}
+          </button>
+          {saveOpen && (
+            <form role="dialog" aria-label="Enregistrer cette ontologie"
+              onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save('brouillon') }}
+              className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 text-sm shadow-xl">
+              <label className={editLabel} htmlFor="save-message">Pourquoi cette révision ?</label>
+              <textarea id="save-message" autoFocus required rows={3} value={commitMessage}
+                onChange={(e) => setCommitMessage(e.target.value)} placeholder="Ce qui change, et pourquoi"
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit() }}
+                className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
+              <label className={editLabel} htmlFor="save-author">Votre nom</label>
+              <input id="save-author" value={author} onChange={(e) => rememberAuthor(e.target.value)} placeholder="mémorisé sur ce poste"
+                className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="submit" disabled={!commitMessage.trim()}
+                  className="rounded-sm bg-stone-900 px-3 py-1.5 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
+                <button type="button" disabled={!commitMessage.trim() || !!errors.length}
+                  title={errors.length ? 'Corrigez les erreurs du schéma avant de stabiliser' : 'Fige cette version : elle ne pourra plus être modifiée'}
+                  onClick={() => { setSaveOpen(false); save('stable') }} className={action}>Stabiliser</button>
+                <button type="button" onClick={() => setSaveOpen(false)} className="ml-auto underline">annuler</button>
+              </div>
+            </form>
           )}
-          {loadingVersion && (
-            <span role="status" className="mb-0.5 animate-pulse text-xs text-stone-500">ouverture de v{loadingVersion}…</span>
-          )}
-
-          <div className="ml-auto flex flex-wrap gap-2 text-sm">
-            <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
-            <button onClick={derive} className={`${action} ${B}`}>Dériver v{onto.version} →</button>
-            <div className={`relative ${B}`}>
-              <button type="button" onClick={() => setSaveOpen((o) => !o)} disabled={readOnly || saving}
-                aria-label="Enregistrer" aria-expanded={saveOpen}
-                title={readOnly ? 'Version stabilisée : dérivez-la pour la modifier' : dirty ? 'Enregistrer les modifications' : 'Enregistrer (aucune modification en attente)'}
-                className={`${action} relative flex items-center`}>
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
-                  <path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M8 3v6h7V3" /><rect x="7" y="13" width="10" height="8" />
-                </svg>
-                {dirty && !readOnly && <span aria-hidden className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-500" />}
-              </button>
-              {saveOpen && (
-                <form role="dialog" aria-label="Enregistrer cette ontologie"
-                  onSubmit={(e) => { e.preventDefault(); if (!commitMessage.trim()) return; setSaveOpen(false); save('brouillon') }}
-                  className="absolute right-0 top-full z-30 mt-2 w-80 border border-stone-400 border-t-4 border-t-stone-900 bg-[var(--card)] p-4 text-sm shadow-xl">
-                  <label className={editLabel} htmlFor="save-message">Pourquoi cette révision ?</label>
-                  <textarea id="save-message" autoFocus required rows={3} value={commitMessage}
-                    onChange={(e) => setCommitMessage(e.target.value)} placeholder="Ce qui change, et pourquoi"
-                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit() }}
-                    className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
-                  <label className={editLabel} htmlFor="save-author">Votre nom</label>
-                  <input id="save-author" value={author} onChange={(e) => rememberAuthor(e.target.value)} placeholder="mémorisé sur ce poste"
-                    className="mb-3 w-full rounded-sm border border-stone-300 bg-[var(--field)] px-2 py-1" />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="submit" disabled={!commitMessage.trim()}
-                      className="rounded-sm bg-stone-900 px-3 py-1.5 text-[var(--on-ink)] hover:bg-stone-700 disabled:opacity-40">Enregistrer</button>
-                    <button type="button" disabled={!commitMessage.trim() || !!errors.length}
-                      title={errors.length ? 'Corrigez les erreurs du schéma avant de stabiliser' : 'Fige cette version : elle ne pourra plus être modifiée'}
-                      onClick={() => { setSaveOpen(false); save('stable') }} className={action}>Stabiliser</button>
-                    <button type="button" onClick={() => setSaveOpen(false)} className="ml-auto underline">annuler</button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
         </div>
+        <button type="button" onClick={derive} className={`${tool} ${B}`} title="Crée un brouillon à partir de cette version">Dériver v{onto.version} →</button>
+      </div>
+    </header>
 
+    {/* Messages : rien en temps normal, un bandeau quand l'etat affiche sort de l'ordinaire. */}
+    {(conflict || message || viewing || neverSaved) && (
+      <div className="shrink-0 space-y-1 border-b border-stone-300 px-4 py-1.5 text-sm">
         {conflict && (
-          <p className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="rounded bg-red-50 px-3 py-1.5 text-red-800">
             {conflict}.{' '}
             <button className="underline" onClick={() => location.reload()}>Recharger la derniere revision</button>
             {' '}— vos modifications locales seront perdues ; notez-les avant.
           </p>
         )}
         {message && (
-          <p className="mb-2 rounded bg-stone-100 px-3 py-2 text-sm text-stone-700">{message}</p>
-        )}
-
-        <div role="status" className={`mb-2 flex flex-col gap-2 rounded border px-3 py-2 text-sm sm:flex-row sm:items-center ${viewing ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-stone-200 bg-[var(--field)] text-stone-600'}`}>
-          <p className="flex-1">
-            Vous regardez : <strong>{titleOf(onto.version)}</strong>,{' '}
-            {viewing ? (
-              <>
-                enregistrement de {viewing.author || 'anonyme'} du {when(viewing.saved_at)}, <strong>pas le dernier</strong>.
-                Non enregistre : cliquez Enregistrer pour en faire le dernier.
-              </>
-            ) : neverSaved ? (
-              <>brouillon{onto.parent ? ` derive de v${onto.parent}` : ''}, pas encore enregistre.</>
-            ) : onto.saved_at ? (
-              <>dernier enregistrement ({onto.author || 'anonyme'}, {when(onto.saved_at)}).</>
-            ) : (
-              <>version d&apos;origine, sans enregistrement.</>
-            )}
+          <p role="status" className="flex items-start gap-2 rounded bg-stone-100 px-3 py-1.5 text-stone-700">
+            <span className="flex-1">{message}</span>
+            <button type="button" onClick={() => setMessage(null)} aria-label="Fermer le message" className="text-stone-500 hover:text-stone-900">✕</button>
           </p>
-          <div className="flex shrink-0 gap-2 text-xs">
+        )}
+        {(viewing || neverSaved) && (
+          <div role="status" className="flex flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-900">
+            <p className="flex-1">
+              Vous regardez : <strong>{titleOf(onto.version)}</strong>,{' '}
+              {viewing ? (
+                <>
+                  enregistrement de {viewing.author || 'anonyme'} du {when(viewing.saved_at)}, <strong>pas le dernier</strong>.
+                  Non enregistre : cliquez Enregistrer pour en faire le dernier.
+                </>
+              ) : (
+                <>brouillon{onto.parent ? ` derive de v${onto.parent}` : ''}, pas encore enregistre.</>
+              )}
+            </p>
             {viewing && (
-              <button type="button" className={`${action} border-amber-300 bg-[var(--field)] hover:bg-amber-100`} onClick={() => openVersion(onto.version)}>
+              <button type="button" className={`${action} border-amber-300 text-xs text-stone-900 hover:bg-amber-100`} onClick={() => openVersion(onto.version)}>
                 Revenir au dernier
               </button>
             )}
-            <button type="button" className={`${action} bg-[var(--field)] lg:hidden`} onClick={() => scrollTo(versionsRef)}>
-              Voir les versions
-            </button>
           </div>
-        </div>
+        )}
+      </div>
+    )}
+
+    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+    <div className="flex flex-col gap-4 lg:flex-row">
+      <div className="min-w-0 flex-1">
 
         <div className={`relative ${B}`} data-tour="schema">
           <svg ref={svgRef} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -1737,6 +1776,7 @@ export default function OntologyEditor({
           {questionsRevision && <p className="mt-1 text-[10px] text-stone-400">revision {questionsRevision}</p>}
         </section>
       </aside>
+    </div>
     </div>
     </div>
   )
