@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Editeur graphique d'ontologie.
+ * Editeur graphique d'ontologie : un atelier plein ecran (en-tete, tiroirs, barre flottante, pied),
+ * deux vues « Construire » et « Evaluer » masquees sans etre demontees.
  *
  * Demande de l'equipe Enssib (seance du 21/09) : pouvoir tester plusieurs
  * representations et voir ce que chacune change a l'analyse, sans ecrire de
@@ -22,14 +23,21 @@ import GuidedTour, { type TourStep } from './GuidedTour'
 import AppNav from './AppNav'
 import { useSearchParams } from 'next/navigation'
 
+// Les textes d'explication qui etaient sur la page (introduction, role de chaque panneau) vivent ici.
 const ONTOLOGY_TOUR: TourStep[] = [
-  { title: 'L’éditeur d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes : des classes d’entités (Acteur, Activité…) et les relations permises entre elles.' },
-  { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche pour la modifier à droite. Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer, « Recentrer » pour tout voir. Les classes sans relation peuvent être masquées. Export SVG, PNG ou JSON en haut à droite.' },
-  { target: 'edition', title: 'Modifier et enregistrer', text: 'Dans le schéma, en haut à gauche : « Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). Pour enregistrer, cliquez l’icône disquette en haut à droite : elle demande pourquoi vous modifiez, puis « Enregistrer » ou « Stabiliser » (fige la version). « Dériver » en crée une nouvelle.' },
-  { target: 'test', title: 'Tester sur un extrait', text: 'Choisissez un document et lancez le test : le modèle extrait entités et relations d’un passage avec l’ontologie affichée, enregistrée ou non. Relancez après une modification pour voir l’avant / après.' },
+  { title: 'L’atelier d’ontologie', text: 'L’ontologie dit ce que l’extraction cherche dans les textes. Chaque classe est un type d’entité que l’extraction a le droit de produire, chaque flèche un prédicat autorisé. Modifier ce schéma change ce que le graphe contiendra : stabilisez une version pour la figer, puis dérivez-en une autre pour essayer une représentation différente.' },
+  { target: 'navigation', title: 'Trois vues, une navigation', text: '« Graphe » explore le corpus, « Construire » édite le schéma, « Évaluer » confronte deux lectures. La vue, la version ouverte et la lecture B sont dans l’adresse : le bouton Retour fonctionne et un lien ouvre directement une comparaison.' },
+  { target: 'version', title: 'La version ouverte', text: 'Le menu ouvre une autre version ; le nom se modifie à côté (Entrée l’enregistre). La pastille dit si la version est un brouillon ou stabilisée (lecture seule). En vue « Évaluer », on choisit ici les deux lectures A et B, et ⇄ les inverse.' },
+  { target: 'schema', title: 'Le schéma', text: 'Cliquez une classe ou une flèche : son édition s’ouvre dans le tiroir de droite (Échap le referme, Suppr retire la sélection). Ctrl/⌘ + molette ou pincement pour zoomer, glisser le fond pour se déplacer, glisser une classe pour la placer.' },
+  { target: 'edition', title: 'La barre du schéma', text: '« Classe » ajoute une classe, « Relation » relie deux classes (cliquez le départ, puis la cible ; Échap annule). « Recentrer » cadre tout le schéma, les classes sans relation peuvent être masquées, « Exporter » produit un SVG, un PNG ou le JSON de l’ontologie.' },
+  { target: 'enregistrer', title: 'Enregistrer, stabiliser, dériver', text: 'L’icône disquette demande pourquoi vous modifiez, puis « Enregistrer » ou « Stabiliser » (fige la version). Un point ambre signale des modifications en attente. « Dériver » crée un brouillon à partir de la version ouverte.' },
+  { target: 'versions', title: 'Le tiroir « Versions »', text: 'Une version regroupe ses enregistrements successifs. Ouvrez une version pour l’afficher, comparez-la à celle ouverte (bloc « Différences »), restaurez un enregistrement pour revenir à un état antérieur.' },
+  { target: 'pied', title: 'Le pied', text: 'En vue « Construire » : nombre de classes et de relations, et les alertes du schéma (erreurs, classes orphelines), à déplier. En vue « Évaluer » : progression d’un test ou d’une évaluation, dernier test, dernier passage enregistré.' },
+  { target: 'reglages', title: 'Évaluer : les réglages', text: 'Le tiroir « Réglages » choisit l’extrait (document et nombre de chunks, communs au test et à l’évaluation) et les questions de recherche. Ce jeu de questions est partagé par toutes les versions : cochez celles à poser au GraphRAG, elles seront incluses dans le prochain test et la prochaine évaluation ; la réponse attendue et les verbatims servent de référence.' },
+  { target: 'lancer', title: 'Tester, évaluer', text: '« Tester » envoie l’ontologie affichée (même non enregistrée) au modèle sur un passage réel du corpus et montre ce qu’il en extrait ; avec une lecture B, les deux extractions se suivent. Rien n’est écrit en base. « Évaluer » lance trois passages sur la révision enregistrée, agrégés par révision : seul un écart qui se répète est imputable à l’ontologie, pas au modèle. « Détail » ouvre les statistiques, les relations et le prompt du dernier test.' },
+  { target: 'sections', title: 'Trois sections', text: '« Test comparatif » : les deux lectures du même extrait, côte à côte. « Réponses enregistrées » : le dernier passage évalué de A et de B, question par question. « Évaluations » : conformité et scores par révision.' },
   { target: 'corrections', title: 'Corriger l’extraction', text: 'Sous le graphe extrait : renommez une entité, changez sa classe ou le prédicat d’une relation, supprimez ce qui est faux, puis « Relancer avec ces corrections ». Une correction de prédicat peut devenir un exemple de la relation.' },
-  { target: 'evaluations', title: 'Évaluer', text: 'Les questions de recherche mesurent ce que chaque version permet de répondre ; comparez les versions ici.' },
-  { target: 'versions', title: 'Les versions', text: 'Toutes les versions et leurs enregistrements successifs : ouvrez-en une pour la consulter ou la restaurer.' },
+  { target: 'theme', title: 'Thème', text: 'Sombre comme l’explorateur, ou clair : le choix est mémorisé sur ce poste.' },
 ]
 import OntologyMini from './OntologyMini'
 import TestComparison, { RecordedAnswers } from './TestComparison'
@@ -986,6 +994,10 @@ export default function OntologyEditor({
   }, [selected, selectedRelation, linkFrom, pickSource, shape, hideOrphans])
 
   // --- interface ----------------------------------------------------------
+  // La source de l'ontologie, autrefois sous le titre de la page, ouvre la visite.
+  const tourSteps = onto.source
+    ? [{ ...ONTOLOGY_TOUR[0], text: `${ONTOLOGY_TOUR[0].text} Source : ${onto.source}` }, ...ONTOLOGY_TOUR.slice(1)]
+    : ONTOLOGY_TOUR
   return (
     <div className={`${theme === 'light' ? 'theme-light' : 'theme-dark'} flex h-screen flex-col overflow-hidden bg-[var(--paper)] font-sans text-stone-900`}>
     {/* En-tete sur une ligne, aligne sur celui de l'explorateur. */}
@@ -1044,7 +1056,7 @@ export default function OntologyEditor({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <GuidedTour id="ontologie" steps={ONTOLOGY_TOUR} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
+        <GuidedTour id="ontologie" steps={tourSteps} className="border-stone-300 text-stone-700 hover:bg-stone-100" />
         <button type="button" onClick={toggleTheme} className={tool} data-tour="theme"
           aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
           title={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}>
